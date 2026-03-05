@@ -1,0 +1,3676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lasso Document Browser</title>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --sidebar-width: 280px;
+    --header-height: 52px;
+    --bg-sidebar: #1e1e2e;
+    --bg-sidebar-hover: #2a2a3d;
+    --bg-sidebar-active: #33334d;
+    --bg-content: #ffffff;
+    --bg-header: #f8f8fa;
+    --text-sidebar: #cdd6f4;
+    --text-sidebar-dim: #8888aa;
+    --text-content: #1e1e2e;
+    --text-heading: #11111b;
+    --text-muted: #585b70;
+    --border-color: #e0e0e6;
+    --accent-nugget: #89b4fa;
+    --accent-process: #a6e3a1;
+    --accent-tool: #fab387;
+    --accent-context: #cba6f7;
+    --accent-link: #1e66f5;
+    --code-bg: #f5f5f8;
+    --table-stripe: #f8f8fb;
+    --table-border: #d0d0d8;
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+    color: var(--text-content);
+    background: var(--bg-content);
+  }
+
+  /* ── Sidebar ── */
+  #sidebar {
+    position: relative;
+    width: var(--sidebar-width);
+    min-width: var(--sidebar-width);
+    background: var(--bg-sidebar);
+    color: var(--text-sidebar);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    border-right: 1px solid rgba(255,255,255,0.06);
+  }
+
+  /* Logo overlay: on top of nav so active highlight shows through transparent areas */
+  #sidebar-logo {
+    position: absolute;
+    top: 5px;
+    right: 10px;
+    width: 120px;
+    height: 113px;
+    background: url('assets/lasso_logo.svg') top right no-repeat;
+    background-size: 120px auto;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .nav-section {
+    padding: 12px 0 4px;
+  }
+
+  .nav-section-title {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1.2px;
+    color: var(--text-sidebar-dim);
+    padding: 0 20px 6px;
+  }
+
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 20px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background 0.15s;
+    text-decoration: none;
+    color: var(--text-sidebar);
+    border-left: 3px solid transparent;
+  }
+
+  .nav-item:hover {
+    background: var(--bg-sidebar-hover);
+  }
+
+  .nav-item.active {
+    background: var(--bg-sidebar-active);
+    border-left-color: var(--accent-nugget);
+    color: #fff;
+  }
+
+  /* ── Keyword Links ── */
+  .keyword-link {
+    color: var(--accent-link);
+    text-decoration: none;
+    font-weight: 500;
+    transition: opacity 0.15s;
+  }
+
+  .keyword-link:hover {
+    text-decoration: underline;
+    opacity: 0.8;
+  }
+
+  .category-link {
+    color: var(--accent-link);
+    text-decoration: none;
+    font-weight: 500;
+    transition: opacity 0.15s;
+  }
+
+  .category-link:hover {
+    text-decoration: underline;
+    opacity: 0.8;
+  }
+
+  .nav-badge {
+    display: inline-block;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    padding: 2px 6px;
+    border-radius: 3px;
+    text-transform: uppercase;
+    flex-shrink: 0;
+  }
+
+  .badge-nugget  { background: var(--accent-nugget); color: #1e1e2e; }
+  .badge-process { background: var(--accent-process); color: #1e1e2e; }
+  .badge-tool    { background: var(--accent-tool); color: #1e1e2e; }
+  .badge-context { background: var(--accent-context); color: #1e1e2e; }
+  .badge-plan    { background: var(--text-sidebar-dim); color: var(--bg-sidebar); }
+  .badge-rev     { background: var(--text-sidebar-dim); color: var(--bg-sidebar); }
+  .badge-draft   { background: #f5c2e7; color: #1e1e2e; }
+
+  .nav-item-name {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .nav-item-id {
+    font-size: 11px;
+    color: var(--text-sidebar-dim);
+    font-family: "SF Mono", "Fira Code", monospace;
+    flex-shrink: 0;
+  }
+
+  .nav-empty {
+    padding: 4px 20px 8px;
+    font-size: 12px;
+    color: var(--text-sidebar-dim);
+    font-style: italic;
+  }
+
+  /* ── Main Area ── */
+  #main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  #header {
+    height: var(--header-height);
+    min-height: var(--header-height);
+    background: var(--bg-header);
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    padding: 0 28px;
+    gap: 10px;
+  }
+
+  #search-form {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+    margin-right: 10px;
+  }
+
+  #search-input {
+    width: 180px;
+    padding: 6px 10px;
+    font-size: 13px;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    outline: none;
+    font-family: inherit;
+  }
+
+  #search-input:focus {
+    border-color: var(--accent-link);
+    box-shadow: 0 0 0 2px rgba(30, 102, 245, 0.15);
+  }
+
+  #search-form button {
+    padding: 6px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--accent-link);
+    background: transparent;
+    border: 1px solid var(--accent-link);
+    border-radius: 6px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  #search-form button:hover {
+    background: var(--accent-link);
+    color: #fff;
+  }
+
+  #breadcrumb {
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+
+  #breadcrumb .crumb-link {
+    color: var(--accent-link);
+    cursor: pointer;
+    text-decoration: none;
+  }
+
+  #breadcrumb .crumb-link:hover {
+    text-decoration: underline;
+  }
+
+  #breadcrumb .crumb-sep {
+    margin: 0 6px;
+    color: #b0b0b8;
+  }
+
+  #breadcrumb .crumb-current {
+    color: var(--text-heading);
+    font-weight: 600;
+  }
+
+  /* ── Content Panel ── */
+  #content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 32px 48px 64px;
+    max-width: 960px;
+    margin: 0 auto;
+    width: 100%;
+  }
+
+  #content h1 {
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--text-heading);
+    margin: 0 0 16px;
+    padding-bottom: 10px;
+    border-bottom: 2px solid var(--border-color);
+  }
+
+  #content h2 {
+    font-size: 21px;
+    font-weight: 700;
+    color: var(--text-heading);
+    margin: 28px 0 12px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border-color);
+  }
+
+  #content h3 {
+    font-size: 17px;
+    font-weight: 600;
+    color: var(--text-heading);
+    margin: 22px 0 8px;
+  }
+
+  #content h4, #content h5, #content h6 {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-heading);
+    margin: 18px 0 6px;
+  }
+
+  #content p {
+    font-size: 15px;
+    line-height: 1.7;
+    margin: 0 0 12px;
+  }
+
+  #content ul, #content ol {
+    margin: 0 0 12px 24px;
+    font-size: 15px;
+    line-height: 1.7;
+  }
+
+  #content li {
+    margin-bottom: 4px;
+  }
+
+  #content blockquote {
+    border-left: 4px solid var(--accent-nugget);
+    padding: 10px 16px;
+    margin: 0 0 12px;
+    background: #f0f4ff;
+    border-radius: 0 6px 6px 0;
+    font-size: 14px;
+    color: var(--text-muted);
+  }
+
+  #content blockquote strong {
+    color: var(--text-heading);
+  }
+
+  #content a {
+    color: var(--accent-link);
+    text-decoration: none;
+  }
+
+  #content a:hover {
+    text-decoration: underline;
+  }
+
+  #content code {
+    font-family: "SF Mono", "Fira Code", "Cascadia Code", monospace;
+    font-size: 13px;
+    background: var(--code-bg);
+    padding: 2px 6px;
+    border-radius: 4px;
+    color: #d20f39;
+  }
+
+  #content pre {
+    background: #1e1e2e;
+    color: #cdd6f4;
+    padding: 16px 20px;
+    border-radius: 8px;
+    overflow-x: auto;
+    margin: 0 0 16px;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+
+  #content pre code {
+    background: none;
+    padding: 0;
+    border-radius: 0;
+    color: inherit;
+    font-size: inherit;
+  }
+
+  /* ── Tables ── */
+  #content table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 0 0 16px;
+    font-size: 14px;
+  }
+
+  #content thead th {
+    background: #eef0f6;
+    font-weight: 600;
+    text-align: left;
+    padding: 10px 14px;
+    border: 1px solid var(--table-border);
+    color: var(--text-heading);
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  #content tbody td {
+    padding: 8px 14px;
+    border: 1px solid var(--table-border);
+    vertical-align: top;
+  }
+
+  #content tbody tr:nth-child(even) {
+    background: var(--table-stripe);
+  }
+
+  #content tbody tr:hover {
+    background: #eef2ff;
+  }
+
+  /* ── Lasso ID Links ── */
+  .lasso-id-link {
+    display: inline-block;
+    font-family: "SF Mono", "Fira Code", monospace;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 1px 7px;
+    border-radius: 4px;
+    cursor: pointer;
+    text-decoration: none;
+    transition: opacity 0.15s;
+  }
+
+  .lasso-id-link:hover {
+    opacity: 0.8;
+    text-decoration: none;
+  }
+
+  .lasso-id-link[data-type="n"] { background: #dbeafe; color: #1d4ed8; }
+  .lasso-id-link[data-type="p"] { background: #dcfce7; color: #166534; }
+  .lasso-id-link[data-type="t"] { background: #ffedd5; color: #9a3412; }
+  .lasso-id-link[data-type="c"] { background: #f3e8ff; color: #7c3aed; }
+
+  /* ── Scrollbar ── */
+  #sidebar::-webkit-scrollbar, #content::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  #sidebar::-webkit-scrollbar-thumb {
+    background: rgba(255,255,255,0.15);
+    border-radius: 3px;
+  }
+
+  #content::-webkit-scrollbar-thumb {
+    background: #c0c0cc;
+    border-radius: 3px;
+  }
+
+  /* ── Loading / Error ── */
+  .loading-msg {
+    text-align: center;
+    padding: 60px 20px;
+    color: var(--text-muted);
+    font-size: 15px;
+  }
+
+  .error-msg {
+    text-align: center;
+    padding: 60px 20px;
+    color: #d20f39;
+    font-size: 15px;
+  }
+
+  /* ── HTML Comments (hidden) ── */
+  #content .md-comment { display: none; }
+
+  /* ── Mermaid Diagrams ── */
+  #content pre.mermaid {
+    background: #ffffff;
+    color: var(--text-content);
+    text-align: center;
+    padding: 20px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    overflow-x: auto;
+    margin: 0 0 16px;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  #content pre.mermaid svg {
+    max-width: 100%;
+    height: auto;
+  }
+
+  .mermaid-loading {
+    text-align: center;
+    padding: 20px;
+    color: var(--text-muted);
+    font-size: 13px;
+    font-style: italic;
+  }
+
+  /* ── Edit Button ── */
+  #edit-btn {
+    display: none;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+    padding: 5px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--accent-link);
+    background: transparent;
+    border: 1px solid var(--accent-link);
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+    font-family: inherit;
+  }
+
+  #edit-btn:hover {
+    background: var(--accent-link);
+    color: #fff;
+  }
+
+  #edit-btn.visible {
+    display: flex;
+  }
+
+  /* ── New document button (visible on MANIFEST / GUIDE) ── */
+  #new-doc-btn {
+    display: none;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+    padding: 5px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--accent-link);
+    background: transparent;
+    border: 1px solid var(--accent-link);
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+    font-family: inherit;
+  }
+
+  #new-doc-btn:hover {
+    background: var(--accent-link);
+    color: #fff;
+  }
+
+  #new-doc-btn.visible {
+    display: flex;
+  }
+
+  #new-doc-btn svg {
+    flex-shrink: 0;
+  }
+
+  #edit-btn svg {
+    width: 14px;
+    height: 14px;
+    fill: currentColor;
+  }
+
+  /* ── Edit Toolbar ── */
+  .edit-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 0 16px;
+    border-bottom: 1px solid var(--border-color);
+    margin-bottom: 16px;
+  }
+
+  .edit-toolbar .edit-toolbar-label {
+    font-size: 13px;
+    color: var(--text-muted);
+    font-weight: 600;
+    margin-right: auto;
+  }
+
+  .btn-save, .btn-cancel {
+    padding: 6px 18px;
+    font-size: 13px;
+    font-weight: 600;
+    border-radius: 6px;
+    border: none;
+    cursor: pointer;
+    font-family: inherit;
+    transition: opacity 0.15s;
+  }
+
+  .btn-save:hover, .btn-cancel:hover {
+    opacity: 0.85;
+  }
+
+  .btn-save {
+    background: var(--accent-link);
+    color: #fff;
+  }
+
+  .btn-cancel {
+    background: #e8e8ee;
+    color: var(--text-content);
+  }
+
+  .btn-save:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  /* ── Structured Edit View ── */
+  .edit-locked-section {
+    margin-bottom: 16px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  .edit-locked-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 14px;
+    background: #f5f5f8;
+    border-bottom: 1px solid var(--border-color);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+
+  .edit-locked-header svg {
+    width: 13px;
+    height: 13px;
+    fill: currentColor;
+    flex-shrink: 0;
+  }
+
+  .edit-locked-body {
+    padding: 12px 16px;
+    background: #fafafa;
+    font-size: 13px;
+    line-height: 1.7;
+    color: var(--text-content);
+  }
+
+  .edit-title-wrapper {
+    display: flex;
+    align-items: center;
+    border-top: 1px solid var(--border-color);
+    background: #fafafa;
+  }
+
+  .edit-title-prefix {
+    padding: 10px 0 10px 16px;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-muted);
+    flex-shrink: 0;
+    user-select: none;
+  }
+
+  .edit-title-input {
+    flex: 1;
+    box-sizing: border-box;
+    padding: 10px 16px 10px 8px;
+    border: none;
+    background: transparent;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-heading);
+    outline: none;
+  }
+
+  .edit-title-wrapper:focus-within {
+    background: #fff;
+    border-color: var(--accent-link);
+    box-shadow: 0 0 0 3px rgba(30, 102, 245, 0.1) inset;
+  }
+
+  .edit-title-input:focus {
+    background: transparent;
+  }
+
+  .edit-locked-body strong { color: var(--text-heading); }
+  .edit-locked-body code {
+    font-family: "SF Mono", "Fira Code", monospace;
+    font-size: 12px;
+    background: var(--code-bg);
+    padding: 1px 5px;
+    border-radius: 3px;
+    color: #d20f39;
+  }
+
+  .edit-section-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .edit-lasso-id-warning {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    background: #fffbeb;
+    border: 1px solid #fcd34d;
+    border-radius: 6px;
+    font-size: 12px;
+    color: #92400e;
+    line-height: 1.5;
+  }
+
+  .edit-lasso-id-warning svg {
+    width: 14px;
+    height: 14px;
+    fill: #d97706;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+
+  .edit-section-heading {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text-heading);
+    margin: 20px 0 8px;
+    padding-bottom: 5px;
+    border-bottom: 1px solid var(--border-color);
+  }
+
+  .edit-section-textarea {
+    width: 100%;
+    min-height: 80px;
+    padding: 12px 16px;
+    font-family: "SF Mono", "Fira Code", "Cascadia Code", monospace;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--text-content);
+    background: var(--code-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    resize: none;
+    outline: none;
+    tab-size: 2;
+    margin-bottom: 4px;
+    display: block;
+    overflow: hidden;
+  }
+
+  .edit-section-textarea:focus {
+    border-color: var(--accent-link);
+    box-shadow: 0 0 0 3px rgba(30, 102, 245, 0.1);
+  }
+
+  .edit-section-example {
+    font-family: "SF Mono", "Fira Code", "Cascadia Code", monospace;
+    font-size: 12px;
+    color: var(--text-muted);
+    font-style: italic;
+    padding: 10px 0;
+    margin-bottom: 8px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  /* ── Edit Textarea ── */
+  .edit-textarea {
+    width: 100%;
+    min-height: 400px;
+    height: calc(100vh - 200px);
+    padding: 16px 20px;
+    font-family: "SF Mono", "Fira Code", "Cascadia Code", monospace;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--text-content);
+    background: var(--code-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    resize: vertical;
+    outline: none;
+    tab-size: 2;
+  }
+
+  .edit-textarea:focus {
+    border-color: var(--accent-link);
+    box-shadow: 0 0 0 3px rgba(30, 102, 245, 0.1);
+  }
+
+  /* ── Sectioned Read View ── */
+  .content-title-block {
+    margin-bottom: 24px;
+    padding: 16px 20px;
+    background: #f8f8fa;
+    border-left: 4px solid var(--accent-nugget);
+    border-radius: 6px;
+  }
+
+  .content-title-block h1 {
+    margin: 0;
+    font-size: 28px;
+    color: var(--text-heading);
+  }
+
+  .content-metadata-block {
+    margin-bottom: 32px;
+    padding: 14px 18px;
+    background: #f8f8fa;
+    border-left: 4px solid var(--accent-context);
+    border-radius: 6px;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+
+  .content-metadata-block blockquote {
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-left: none;
+    background: transparent;
+    color: var(--text-muted);
+    white-space: pre-line;
+  }
+
+  .content-metadata-block p {
+    margin: 0;
+    display: inline;
+  }
+
+  .content-metadata-block br {
+    line-height: 1.6;
+  }
+
+  .content-section {
+    position: relative;
+    margin-bottom: 32px;
+  }
+
+  .content-section-body {
+    margin-bottom: 8px;
+  }
+
+  /* ── Mermaid Edit Overlay ── */
+  .mermaid-wrapper {
+    position: relative;
+  }
+
+  .mermaid-wrapper .mermaid-edit-overlay {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    padding: 4px 10px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--accent-link);
+    background: rgba(255,255,255,0.92);
+    border: 1px solid var(--border-color);
+    border-radius: 5px;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.15s;
+    font-family: inherit;
+    z-index: 2;
+  }
+
+  .mermaid-wrapper:hover .mermaid-edit-overlay {
+    opacity: 1;
+  }
+
+  .mermaid-edit-overlay:hover {
+    background: var(--accent-link);
+    color: #fff;
+    border-color: var(--accent-link);
+  }
+
+  /* ── Mermaid Inline Editor ── */
+  .mermaid-editor {
+    border: 1px solid var(--accent-link);
+    border-radius: 8px;
+    margin: 0 0 16px;
+    overflow: hidden;
+  }
+
+  .mermaid-editor-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    background: #f0f4ff;
+    border-bottom: 1px solid var(--border-color);
+  }
+
+  .mermaid-editor-toolbar span {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin-right: auto;
+  }
+
+  .mermaid-editor textarea {
+    width: 100%;
+    min-height: 150px;
+    padding: 12px 16px;
+    font-family: "SF Mono", "Fira Code", "Cascadia Code", monospace;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--text-content);
+    background: var(--code-bg);
+    border: none;
+    resize: vertical;
+    outline: none;
+    display: block;
+  }
+
+  .mermaid-editor-error {
+    padding: 8px 12px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: #b91c1c;
+    background: #fef2f2;
+    border-top: 1px solid #fecaca;
+    white-space: pre-wrap;
+    font-family: "SF Mono", "Fira Code", "Cascadia Code", monospace;
+    display: none;
+  }
+
+  .mermaid-editor-preview {
+    padding: 16px;
+    border-top: 1px solid var(--border-color);
+    background: #fff;
+    display: none;
+    overflow-x: auto;
+  }
+
+  /* ── Save Feedback ── */
+  .save-toast {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    padding: 10px 20px;
+    background: #166534;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    z-index: 1000;
+    animation: toast-in 0.3s ease-out;
+  }
+
+  @keyframes toast-in {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ── Pending Edits Banner ── */
+  #pending-edits-banner {
+    display: none;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 28px;
+    background: #fffbeb;
+    border-top: 1px solid #fcd34d;
+    font-size: 13px;
+    color: #92400e;
+    flex-shrink: 0;
+  }
+
+  #pending-edits-banner.visible {
+    display: flex;
+  }
+
+  .pending-edits-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 6px;
+    background: #d97706;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    border-radius: 11px;
+    flex-shrink: 0;
+  }
+
+  .pending-edits-text {
+    flex: 1;
+  }
+
+  .pending-edits-text code {
+    font-family: "SF Mono", "Fira Code", monospace;
+    font-size: 12px;
+    background: rgba(217, 119, 6, 0.12);
+    padding: 1px 5px;
+    border-radius: 3px;
+    color: #92400e;
+  }
+
+  /* ── Stale Docs Banner ── */
+  #stale-docs-banner {
+    display: none;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 28px;
+    background: #ecfeff;
+    border-top: 1px solid #67e8f9;
+    font-size: 13px;
+    color: #155e75;
+    flex-shrink: 0;
+  }
+
+  #stale-docs-banner.visible {
+    display: flex;
+  }
+
+  .stale-docs-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 6px;
+    background: #0891b2;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    border-radius: 11px;
+    flex-shrink: 0;
+  }
+
+  .stale-docs-text {
+    flex: 1;
+  }
+
+  .stale-docs-text code {
+    font-family: "SF Mono", "Fira Code", monospace;
+    font-size: 12px;
+    background: rgba(8, 145, 178, 0.12);
+    padding: 1px 5px;
+    border-radius: 3px;
+    color: #155e75;
+  }
+
+  /* ── Draft doc banner (inside content, view mode only) ── */
+  .draft-doc-banner {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 16px;
+    margin-bottom: 16px;
+    background: #f5f5f8;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+
+  .draft-doc-banner strong {
+    color: var(--text-content);
+  }
+
+  /* ── Delete Button ── */
+  #delete-btn {
+    display: none;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #d20f39;
+    background: transparent;
+    border: 1px solid #d20f39;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+    font-family: inherit;
+    margin-left: 6px;
+  }
+
+  #delete-btn:hover {
+    background: #d20f39;
+    color: #fff;
+  }
+
+  #delete-btn.visible {
+    display: flex;
+  }
+
+  #delete-btn svg {
+    width: 14px;
+    height: 14px;
+    fill: currentColor;
+  }
+
+  /* ── Draft toggle button (view mode, Lasso docs only) ── */
+  #draft-toggle-btn {
+    display: none;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-muted);
+    background: transparent;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+    font-family: inherit;
+    margin-left: 6px;
+  }
+
+  #draft-toggle-btn:hover {
+    background: var(--bg-header);
+    color: var(--text-content);
+    border-color: var(--text-muted);
+  }
+
+  #draft-toggle-btn.visible {
+    display: flex;
+  }
+
+  /* ── Delete Confirmation Modal ── */
+  .delete-modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.45);
+    z-index: 2000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    animation: modal-fade-in 0.15s ease-out;
+  }
+
+  @keyframes modal-fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  .delete-modal {
+    background: #fff;
+    border-radius: 12px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+    width: 440px;
+    max-width: 90vw;
+    overflow: hidden;
+  }
+
+  .delete-modal-header {
+    padding: 20px 24px 12px;
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--text-heading);
+  }
+
+  .delete-modal-body {
+    padding: 0 24px 20px;
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--text-content);
+  }
+
+  .delete-modal-body .doc-name {
+    font-weight: 600;
+    color: var(--text-heading);
+  }
+
+  .delete-modal-body .doc-id {
+    font-family: "SF Mono", "Fira Code", monospace;
+    font-size: 12px;
+    background: var(--code-bg);
+    padding: 1px 6px;
+    border-radius: 3px;
+    color: #d20f39;
+  }
+
+  .delete-cascade-warning {
+    margin-top: 12px;
+    padding: 10px 14px;
+    background: #fffbeb;
+    border: 1px solid #fcd34d;
+    border-radius: 6px;
+    font-size: 13px;
+    color: #92400e;
+    line-height: 1.5;
+  }
+
+  .delete-cascade-warning strong {
+    color: #78350f;
+  }
+
+  .delete-cascade-warning ul {
+    margin: 6px 0 0 18px;
+    padding: 0;
+  }
+
+  .delete-cascade-warning li {
+    margin-bottom: 2px;
+  }
+
+  .delete-modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 12px 24px 20px;
+  }
+
+  .create-modal-row {
+    margin-bottom: 14px;
+  }
+
+  .create-modal-row label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-heading);
+    margin-bottom: 4px;
+  }
+
+  .create-modal-row input,
+  .create-modal-row select {
+    width: 100%;
+    padding: 8px 10px;
+    font-size: 14px;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    font-family: inherit;
+  }
+
+  .create-modal-error {
+    margin-top: 8px;
+    font-size: 13px;
+    color: #d20f39;
+  }
+
+  .btn-delete-confirm {
+    padding: 8px 20px;
+    font-size: 13px;
+    font-weight: 600;
+    border-radius: 6px;
+    border: none;
+    cursor: pointer;
+    font-family: inherit;
+    background: #d20f39;
+    color: #fff;
+    transition: opacity 0.15s;
+  }
+
+  .btn-delete-confirm:hover {
+    opacity: 0.85;
+  }
+
+  .btn-delete-confirm:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  /* ── Mobile: sidebar hidden by default, toggle via hamburger ── */
+  #sidebar-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.4);
+    z-index: 100;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+  }
+
+  #sidebar-overlay.visible {
+    opacity: 1;
+  }
+
+  #sidebar-toggle {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    margin: 0 -8px 0 0;
+    padding: 0;
+    background: transparent;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    color: var(--text-content);
+    flex-shrink: 0;
+  }
+
+  #sidebar-toggle:hover {
+    background: var(--border-color);
+  }
+
+  #sidebar-toggle svg {
+    width: 22px;
+    height: 22px;
+    fill: currentColor;
+  }
+
+  @media (max-width: 768px) {
+    #sidebar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      z-index: 101;
+      transform: translateX(-100%);
+      transition: transform 0.25s ease;
+      box-shadow: none;
+    }
+
+    #sidebar.mobile-open {
+      transform: translateX(0);
+      box-shadow: 4px 0 20px rgba(0, 0, 0, 0.2);
+    }
+
+    #sidebar-overlay {
+      display: block;
+    }
+
+    #sidebar-overlay.visible {
+      pointer-events: auto;
+    }
+
+    #sidebar-overlay:not(.visible) {
+      pointer-events: none;
+    }
+
+    #sidebar-toggle {
+      display: flex;
+    }
+
+    #header {
+      padding-left: 12px;
+    }
+
+    #search-form {
+      margin-right: 4px;
+    }
+
+    #search-input {
+      width: 120px;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div id="sidebar-overlay" aria-hidden="true"></div>
+<nav id="sidebar">
+  <div id="sidebar-nav"></div>
+  <div id="sidebar-logo" role="presentation" aria-hidden="true"></div>
+</nav>
+
+<div id="main">
+  <div id="header">
+    <button type="button" id="sidebar-toggle" title="Open menu" aria-label="Open menu" aria-expanded="false">
+      <svg viewBox="0 0 24 24"><path d="M3 6h18v2H3V6zm0 5h18v2H3v-2zm0 5h18v2H3v-2z"/></svg>
+    </button>
+    <div id="breadcrumb"></div>
+    <button type="button" id="new-doc-btn" title="Create new document"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M8 2a.5.5 0 0 1 .5.5v5h5a.5.5 0 0 1 0 1h-5v5a.5.5 0 0 1-1 0v-5h-5a.5.5 0 0 1 0-1h5v-5A.5.5 0 0 1 8 2z" fill="currentColor"/></svg> New document</button>
+    <form id="search-form" action="#" method="get">
+      <input type="text" id="search-input" placeholder="Search documents…" autocomplete="off" />
+      <button type="submit">Search</button>
+    </form>
+    <button id="edit-btn" title="Edit this document"><svg viewBox="0 0 16 16"><path d="M11.13 1.47a1.5 1.5 0 0 1 2.12 0l1.28 1.28a1.5 1.5 0 0 1 0 2.12L5.7 13.7a1 1 0 0 1-.46.26l-3.5 1a.5.5 0 0 1-.61-.61l1-3.5a1 1 0 0 1 .26-.46L11.13 1.47z"/></svg> Edit</button>
+    <button id="delete-btn" title="Delete this document"><svg viewBox="0 0 16 16"><path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0V6z"/><path fill-rule="evenodd" d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1v1zM4.118 4L4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4H4.118zM2.5 3V2h11v1h-11z"/></svg> Delete</button>
+    <button type="button" id="draft-toggle-btn" title="Toggle draft status">Set to draft</button>
+  </div>
+  <div id="pending-edits-banner">
+    <span class="pending-edits-badge" id="pending-edits-count">0</span>
+    <span class="pending-edits-text" id="pending-edits-msg"></span>
+  </div>
+  <div id="stale-docs-banner">
+    <span class="stale-docs-badge" id="stale-docs-count">0</span>
+    <span class="stale-docs-text" id="stale-docs-msg"></span>
+  </div>
+  <div id="content">
+    <div class="loading-msg">Loading MANIFEST&hellip;</div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // ── State ──
+  const state = {
+    docs: [],        // { id, name, type, path, summary, status, keywords, category }
+    plans: [],      // { path, name, status } from api/plans
+    revisions: [],  // { path, name, status } from api/revisions
+    drafts: [],     // { path, name, id, type } from api/drafts
+    currentPath: null,
+    manifestRaw: null,
+    rawMarkdown: null,
+    editMode: false,
+    currentKeyword: null,
+    currentCategory: null,
+  };
+
+  const canEdit = location.protocol !== 'file:';
+
+  /** True if the last request failed due to server unreachable (network error or not the Lasso server). */
+  let serverUnreachable = false;
+
+  const SERVER_UNREACHABLE_HTML =
+    '<div class="error-msg server-unreachable-msg">' +
+    '<h2 style="margin-bottom:12px">Lasso browse is not running</h2>' +
+    '<p>This page needs the Lasso document server. From your project root, run:</p>' +
+    '<pre><code>lasso browse</code></pre>' +
+    '<p>Then open the URL it prints (e.g. <code>http://localhost:8383/browser.html</code>) in this browser.</p>' +
+    '</div>';
+
+  function urlForPath(p) {
+    return new URL(p, window.location.origin + '/').href;
+  }
+
+  function isNetworkError(err) {
+    return err && (err.message === 'Failed to fetch' || err.name === 'TypeError' || err.name === 'NetworkError');
+  }
+
+  const TYPE_META = {
+    p: { label: 'Processes', singular: 'Process', dir: 'processes', badge: 'badge-process' },
+    n: { label: 'Nuggets',   singular: 'Nugget',  dir: 'nuggets',   badge: 'badge-nugget' },
+    c: { label: 'Contexts',  singular: 'Context', dir: 'contexts',  badge: 'badge-context' },
+    t: { label: 'Tools',     singular: 'Tool',    dir: 'tools',     badge: 'badge-tool' },
+  };
+
+  const LASSO_ID_RE = /\b([nptc])-([a-z0-9]{6})\b/g;
+
+  // ── DOM refs ──
+  const sidebarNav = document.getElementById('sidebar-nav');
+  const contentEl = document.getElementById('content');
+  const breadcrumbEl = document.getElementById('breadcrumb');
+  const editBtn = document.getElementById('edit-btn');
+  const deleteBtn = document.getElementById('delete-btn');
+  const draftToggleBtn = document.getElementById('draft-toggle-btn');
+  const newDocBtn = document.getElementById('new-doc-btn');
+  const sidebarEl = document.getElementById('sidebar');
+  const sidebarOverlay = document.getElementById('sidebar-overlay');
+  const sidebarToggle = document.getElementById('sidebar-toggle');
+
+  function closeMobileSidebar() {
+    sidebarEl.classList.remove('mobile-open');
+    if (sidebarOverlay) sidebarOverlay.classList.remove('visible');
+    if (sidebarToggle) {
+      sidebarToggle.setAttribute('aria-expanded', 'false');
+      sidebarToggle.setAttribute('title', 'Open menu');
+      sidebarToggle.setAttribute('aria-label', 'Open menu');
+    }
+  }
+
+  function openMobileSidebar() {
+    sidebarEl.classList.add('mobile-open');
+    if (sidebarOverlay) sidebarOverlay.classList.add('visible');
+    if (sidebarToggle) {
+      sidebarToggle.setAttribute('aria-expanded', 'true');
+      sidebarToggle.setAttribute('title', 'Close menu');
+      sidebarToggle.setAttribute('aria-label', 'Close menu');
+    }
+  }
+
+  function toggleMobileSidebar() {
+    if (sidebarEl.classList.contains('mobile-open')) closeMobileSidebar();
+    else openMobileSidebar();
+  }
+
+  // ── Markdown setup ──
+  if (typeof marked !== 'undefined') {
+    marked.setOptions({
+      gfm: true,
+      breaks: false,
+      headerIds: true,
+    });
+  }
+
+  // ── Utility ──
+  function escapeHtml(str) {
+    return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function parseKeywordsFromMetadata(metadata) {
+    const kwMatch = metadata.match(/\*\*Keywords:\*\*\s*(.+)/);
+    if (!kwMatch) return [];
+    return kwMatch[1].trim().split(',').map(k => k.trim()).filter(Boolean);
+  }
+
+  function extractKeywordsFromMetadata(metadata) {
+    const lines = metadata.split('\n');
+    for (const line of lines) {
+      const cleanLine = line.replace(/^> /, '').trim();
+      const kwMatch = cleanLine.match(/\*\*Keywords:\*\*\s*(.+)/);
+      if (kwMatch) {
+        return kwMatch[1].trim();
+      }
+    }
+    return '';
+  }
+
+  function extractCategoryFromMetadata(metadata) {
+    const lines = metadata.split('\n');
+    for (const line of lines) {
+      const cleanLine = line.replace(/^> /, '').trim();
+      const catMatch = cleanLine.match(/\*\*Category:\*\*\s*(.+)/);
+      if (catMatch) {
+        return catMatch[1].trim();
+      }
+    }
+    return '';
+  }
+
+  function parseDocumentSections(md) {
+    const lines = md.split('\n');
+    let i = 0;
+
+    // Skip leading blank lines
+    while (i < lines.length && lines[i].trim() === '') i++;
+
+    // Must start with a # heading
+    if (i >= lines.length || !lines[i].startsWith('# ')) return null;
+    const titleLine = i;
+    i++;
+
+    // Skip blank lines between title and metadata
+    while (i < lines.length && lines[i].trim() === '') i++;
+
+    // Collect consecutive blockquote lines as metadata
+    const metaStart = i;
+    while (i < lines.length && lines[i].startsWith('>')) i++;
+    const metaEnd = i;
+
+    if (metaEnd === metaStart) return null; // No metadata block — not a Lasso doc
+
+    const title = lines[titleLine];
+    const metadata = lines.slice(metaStart, metaEnd).join('\n');
+    // Body: everything after metadata block, strip leading blank lines
+    let bodyStart = metaEnd;
+    while (bodyStart < lines.length && lines[bodyStart].trim() === '') bodyStart++;
+    const body = lines.slice(bodyStart).join('\n');
+
+    return { title, metadata, body };
+  }
+
+  // Splits on ## and ### so subsections (e.g. ### Definitions under ## Details) get separate editing panes.
+  function parseBodySections(body) {
+    const lines = body.split('\n');
+    const sections = [];
+    let heading = null;
+    let contentLines = [];
+
+    for (const line of lines) {
+      if (/^#{2,3}\s/.test(line)) {
+        if (heading !== null || contentLines.some(function (l) { return l.trim(); })) {
+          sections.push({ heading: heading, content: contentLines.join('\n') });
+        }
+        heading = line;
+        contentLines = [];
+      } else {
+        contentLines.push(line);
+      }
+    }
+    if (heading !== null || contentLines.some(function (l) { return l.trim(); })) {
+      sections.push({ heading: heading, content: contentLines.join('\n') });
+    }
+
+    return sections.length ? sections : [{ heading: null, content: body }];
+  }
+
+  // Example text shown in edit mode when a section is empty, keyed by document type then heading.
+  var SECTION_EXAMPLES = {
+    nugget: {
+      'Purpose': 'What this component does and why it exists.',
+      'Dependencies': '| n-XXXXXX or package | Uses / Used by / Extends |',
+      'Business Rules': '- Rule 1',
+      'Usage Notes': 'How this component is used, edge cases, gotchas.',
+      'External Context': '| DB / API / Env / Service | name | description |'
+    },
+    process: {
+      'Purpose': 'What this process accomplishes and its role in the system.',
+      'Process Flow': 'Mermaid diagram or description.',
+      'Components': '| Nugget | n-XXXXXX | Name | Role in process |',
+      'Data Flow': 'Inputs and outputs.',
+      'Inputs': '| inputName | type | origin |',
+      'Outputs': '| outputName | type | where it goes |',
+      'Business Context': '**Triggers:** What initiates this process',
+      'Failure Modes': '| type | how handled | recovery |',
+      'Notes': 'Additional context or constraints.'
+    },
+    tool: {
+      'Purpose': 'What this tool does, when it\'s used, and why it\'s documented.',
+      'Details': '| Property | Value |\n|----------|-------|\n| Type | API endpoint / CLI / External service |\n| Provider | provider or "internal" |\n| Authentication | auth method or "None" |\n| Documentation | URL or "N/A" |',
+      'Interface': 'Inputs, outputs, errors.',
+      'Inputs': '| inputName | type | yes/no | description |',
+      'Outputs': '| outputName | type | description |',
+      'Errors': '| scenario | what returns | how to handle |',
+      'Example': 'example input / example output',
+      'Constraints': '- Limitation or best practice 1\n- Limitation or best practice 2',
+      'Notes': 'Additional context, version-specific behavior, security considerations.'
+    },
+    context: {
+      'Summary': 'What domain knowledge, decision, or constraint this captures and why it matters.',
+      'Details': 'Details and sub-sections (Definitions, Decisions, Constraints have their own sections below).',
+      'Definitions': '| term | definition |',
+      'Decisions': '| decision | why chosen | DATE | DATE or "N/A" |',
+      'Constraints': '- Constraint 1\n- Constraint 2',
+      'Cross-References': '| Nugget | n-XXXXXX | relationship |',
+      'Notes': 'Additional considerations, historical context, future implications.'
+    },
+    _default: {
+      'Preamble': 'Document body or preamble.'
+    }
+  };
+
+  function sectionHasTable(content) {
+    return /^\|[\s\-:]+\|/m.test(content || '');
+  }
+
+  function sectionHasTableDataRows(content) {
+    var lines = (content || '').split('\n');
+    var pastSep = false;
+    for (var i = 0; i < lines.length; i++) {
+      if (/^\|[\s\-:]+\|/.test(lines[i])) pastSep = true;
+      else if (pastSep && /^\|/.test(lines[i])) return true;
+    }
+    return false;
+  }
+
+  function sectionIsEmpty(sectionContent, isTable) {
+    var trimmed = (sectionContent || '').replace(/^\n+|\n+$/g, '');
+    if (isTable) return !sectionHasTableDataRows(trimmed);
+    return trimmed === '';
+  }
+
+  function docPath(id, name, type) {
+    const meta = TYPE_META[type];
+    if (!meta) return null;
+    return meta.dir + '/' + id + '.md';
+  }
+
+  function findDocById(id) {
+    return state.docs.find(d => d.id === id) || null;
+  }
+
+  // ── Parse MANIFEST tables ──
+  function parseManifestTable(content, sectionHeader, typePrefix) {
+    const lines = content.split('\n');
+    const docs = [];
+    let inSection = false;
+    let headerSeen = false;
+
+    for (const line of lines) {
+      if (line.trim().startsWith(sectionHeader)) {
+        inSection = true;
+        headerSeen = false;
+        continue;
+      }
+      if (inSection && /^#{1,6}\s/.test(line.trim()) && !line.trim().startsWith(sectionHeader)) {
+        break;
+      }
+      if (!inSection) continue;
+      if (!line.trim().startsWith('|')) continue;
+      if (line.includes('---')) continue;
+      if (!headerSeen) { headerSeen = true; continue; }
+
+      const cells = line.split('|').map(c => c.trim()).filter(c => c);
+      if (cells.length < 2) continue;
+      if (cells[0] === '-' || cells[1].includes('No ')) continue;
+
+      const id = cells[0];
+      const name = cells[1];
+      if (!id.match(/^[nptc]-[a-z0-9]{6}$/)) continue;
+
+      const hasVersion = cells.length >= 8;
+      const isContext = typePrefix === 'c';
+      const hasContext9 = isContext && cells.length >= 9;
+      const hasContext8 = isContext && cells.length === 8;
+      const hasContext7 = isContext && cells.length >= 7 && cells.length < 8;
+      const entry = {
+        id: id,
+        name: name,
+        type: typePrefix,
+        path: docPath(id, name, typePrefix),
+        status: hasContext9 ? (cells[3] || '') : (hasContext8 || hasContext7 ? (cells[2] || '') : (hasVersion ? (cells[3] || '') : (cells[2] || ''))),
+        keywords: hasContext9 ? (cells[5] || '') : (hasContext8 ? (cells[4] || '') : (hasContext7 ? (cells[4] || '') : (hasVersion ? (cells[4] || '') : (cells[3] || '')))),
+        summary: hasContext9 ? (cells[6] || '') : (hasContext8 ? (cells[5] || '') : (hasContext7 ? '' : (hasVersion ? (cells[5] || '') : (cells.length >= 7 ? cells[4] : '')))),
+      };
+      if (isContext) {
+        entry.category = hasContext9 ? (cells[4] || '') : (hasContext8 ? (cells[3] || '') : (hasContext7 ? (cells[3] || '') : ''));
+      }
+      docs.push(entry);
+    }
+    return docs;
+  }
+
+  function parseManifest(content) {
+    const nuggets   = parseManifestTable(content, '## Nuggets',   'n');
+    const processes = parseManifestTable(content, '## Processes', 'p');
+    const tools     = parseManifestTable(content, '## Tools',     't');
+    const contexts  = parseManifestTable(content, '## Contexts',  'c');
+    return [...nuggets, ...processes, ...tools, ...contexts];
+  }
+
+  // ── Render markdown ──
+  function renderMarkdown(md) {
+    // Strip HTML comments (regex built from string so HTML parser does not see <!-- -->)
+    var htmlCommentRe = new RegExp('<!--[\\s\\S]*?-->', 'g');
+    let cleaned = md.replace(htmlCommentRe, '');
+
+    let html;
+    if (typeof marked !== 'undefined') {
+      html = marked.parse(cleaned);
+    } else {
+      html = fallbackRender(cleaned);
+    }
+
+    // Convert mermaid code blocks into containers for mermaid.js
+    html = html.replace(
+      /<pre><code class="language-mermaid">([\s\S]*?)<\/code><\/pre>/g,
+      function (match, diagram) { return '<pre class="mermaid">' + diagram + '</pre>'; }
+    );
+
+    // Post-process: convert Lasso IDs to clickable links
+    html = html.replace(LASSO_ID_RE, function (match, prefix, code) {
+      const fullId = prefix + '-' + code;
+      const doc = findDocById(fullId);
+      const typeLetter = prefix;
+      if (doc) {
+        return '<a class="lasso-id-link" data-type="' + typeLetter + '" href="#" data-path="' + escapeHtml(doc.path) + '" data-doc-id="' + escapeHtml(fullId) + '">' + escapeHtml(fullId) + '</a>';
+      }
+      return '<span class="lasso-id-link" data-type="' + typeLetter + '">' + escapeHtml(fullId) + '</span>';
+    });
+
+    return html;
+  }
+
+  // Minimal fallback if marked.js CDN fails
+  function fallbackRender(md) {
+    let html = escapeHtml(md);
+
+    // Headers
+    html = html.replace(/^######\s+(.+)$/gm, '<h6>$1</h6>');
+    html = html.replace(/^#####\s+(.+)$/gm, '<h5>$1</h5>');
+    html = html.replace(/^####\s+(.+)$/gm, '<h4>$1</h4>');
+    html = html.replace(/^###\s+(.+)$/gm, '<h3>$1</h3>');
+    html = html.replace(/^##\s+(.+)$/gm, '<h2>$1</h2>');
+    html = html.replace(/^#\s+(.+)$/gm, '<h1>$1</h1>');
+
+    // Bold and italic
+    html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    html = html.replace(/\*(.+?)\*/g, '<em>$1</em>');
+
+    // Inline code
+    html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+
+    // Code blocks (mermaid diagrams get special container)
+    html = html.replace(/```(\w*)\n([\s\S]*?)```/g, function(match, lang, code) {
+      if (lang === 'mermaid') {
+        return '<pre class="mermaid">' + code + '</pre>';
+      }
+      return '<pre><code>' + code + '</code></pre>';
+    });
+
+    // Tables (simple)
+    html = html.replace(/^(\|.+\|)\n(\|[-| :]+\|)\n((?:\|.+\|\n?)*)/gm, function(match, header, sep, body) {
+      const hCells = header.split('|').filter(c => c.trim());
+      let table = '<table><thead><tr>' + hCells.map(c => '<th>' + c.trim() + '</th>').join('') + '</tr></thead><tbody>';
+      const rows = body.trim().split('\n');
+      for (const row of rows) {
+        const rCells = row.split('|').filter(c => c.trim());
+        table += '<tr>' + rCells.map(c => '<td>' + c.trim() + '</td>').join('') + '</tr>';
+      }
+      table += '</tbody></table>';
+      return table;
+    });
+
+    // Blockquotes
+    html = html.replace(/^&gt;\s?(.+)$/gm, '<blockquote>$1</blockquote>');
+
+    // Horizontal rules
+    html = html.replace(/^---+$/gm, '<hr>');
+
+    // Lists
+    html = html.replace(/^- (.+)$/gm, '<li>$1</li>');
+    html = html.replace(/(<li>[\s\S]*?<\/li>)/g, '<ul>$1</ul>');
+    html = html.replace(/<\/ul>\s*<ul>/g, '');
+
+    // Line breaks into paragraphs
+    html = html.replace(/\n{2,}/g, '</p><p>');
+    html = '<p>' + html + '</p>';
+    html = html.replace(/<p>\s*(<h[1-6]>)/g, '$1');
+    html = html.replace(/(<\/h[1-6]>)\s*<\/p>/g, '$1');
+    html = html.replace(/<p>\s*(<table>)/g, '$1');
+    html = html.replace(/(<\/table>)\s*<\/p>/g, '$1');
+    html = html.replace(/<p>\s*(<ul>)/g, '$1');
+    html = html.replace(/(<\/ul>)\s*<\/p>/g, '$1');
+    html = html.replace(/<p>\s*(<blockquote>)/g, '$1');
+    html = html.replace(/(<\/blockquote>)\s*<\/p>/g, '$1');
+    html = html.replace(/<p>\s*(<pre[\s>])/g, '$1');
+    html = html.replace(/(<\/pre>)\s*<\/p>/g, '$1');
+    html = html.replace(/<p>\s*(<hr>)/g, '$1');
+    html = html.replace(/(<hr>)\s*<\/p>/g, '$1');
+    html = html.replace(/<p>\s*<\/p>/g, '');
+
+    return html;
+  }
+
+  // ── Build Sidebar ──
+  function buildSidebar() {
+    let html = '';
+
+    // Core docs (alphabetically)
+    html += '<div class="nav-section">';
+    html += '<div class="nav-section-title">Lasso Browser</div>';
+    html += '<div class="nav-item' + (state.currentPath === 'MANIFEST.md' ? ' active' : '') + '" data-path="MANIFEST.md">';
+    html += '<span class="nav-item-name">MANIFEST</span></div>';
+    html += '<div class="nav-item' + (state.currentPath === 'GUIDE.md' ? ' active' : '') + '" data-path="GUIDE.md">';
+    html += '<span class="nav-item-name">GUIDE</span></div>';
+    html += '</div>';
+
+    // Pending (plans + revisions, above Processes)
+    const pendingCount = state.plans.length + state.revisions.length;
+    html += '<div class="nav-section">';
+    html += '<div class="nav-section-title">Pending (' + pendingCount + ')</div>';
+    if (pendingCount === 0) {
+      html += '<div class="nav-empty">None yet</div>';
+    } else {
+      for (const plan of state.plans) {
+        const isActive = state.currentPath === plan.path;
+        html += '<div class="nav-item' + (isActive ? ' active' : '') + '" data-path="' + escapeHtml(plan.path) + '">';
+        html += '<span class="nav-badge badge-plan">plan</span>';
+        html += '<span class="nav-item-name">' + escapeHtml(plan.name) + '</span>';
+        if (plan.status) html += '<span class="nav-item-id">' + escapeHtml(plan.status) + '</span>';
+        html += '</div>';
+      }
+      for (const rev of state.revisions) {
+        const isActive = state.currentPath === rev.path;
+        html += '<div class="nav-item' + (isActive ? ' active' : '') + '" data-path="' + escapeHtml(rev.path) + '">';
+        html += '<span class="nav-badge badge-rev">rev</span>';
+        html += '<span class="nav-item-name">' + escapeHtml(rev.name) + '</span>';
+        if (rev.status) html += '<span class="nav-item-id">' + escapeHtml(rev.status) + '</span>';
+        html += '</div>';
+      }
+    }
+    html += '</div>';
+
+    // Drafts (excluded from MANIFEST tables)
+    const draftCount = state.drafts.length;
+    html += '<div class="nav-section">';
+    html += '<div class="nav-section-title">Drafts (' + draftCount + ')</div>';
+    if (draftCount === 0) {
+      html += '<div class="nav-empty">None yet</div>';
+    } else {
+      for (const draft of state.drafts) {
+        const isActive = state.currentPath === draft.path;
+        html += '<div class="nav-item' + (isActive ? ' active' : '') + '" data-path="' + escapeHtml(draft.path) + '">';
+        html += '<span class="nav-badge badge-draft">draft</span>';
+        html += '<span class="nav-item-name">' + escapeHtml(draft.name) + '</span>';
+        html += '<span class="nav-item-id">' + escapeHtml(draft.id) + '</span>';
+        html += '</div>';
+      }
+    }
+    html += '</div>';
+
+    // Document sections grouped by type (docs sorted alphabetically by name)
+    for (const [prefix, meta] of Object.entries(TYPE_META)) {
+      const typeDocs = state.docs.filter(d => d.type === prefix)
+        .sort((a, b) => (a.name || a.id || '').localeCompare(b.name || b.id || '', undefined, { sensitivity: 'base' }));
+
+      html += '<div class="nav-section">';
+      html += '<div class="nav-section-title">' + meta.label + ' (' + typeDocs.length + ')</div>';
+
+      if (typeDocs.length === 0) {
+        html += '<div class="nav-empty">None yet</div>';
+      } else {
+        for (const doc of typeDocs) {
+          const isActive = state.currentPath === doc.path;
+          html += '<div class="nav-item' + (isActive ? ' active' : '') + '" data-path="' + escapeHtml(doc.path) + '">';
+          html += '<span class="nav-badge ' + meta.badge + '">' + doc.type + '</span>';
+          html += '<span class="nav-item-name">' + escapeHtml(doc.name) + '</span>';
+          html += '<span class="nav-item-id">' + escapeHtml(doc.id) + '</span>';
+          html += '</div>';
+        }
+      }
+
+      html += '</div>';
+    }
+
+    sidebarNav.innerHTML = html;
+  }
+
+  // ── Breadcrumb ──
+  function updateBreadcrumb(path) {
+    let html = '<span class="crumb-link" data-path="MANIFEST.md">Lasso</span>';
+    html += '<span class="crumb-sep">/</span>';
+
+    if (path === 'MANIFEST.md') {
+      html += '<span class="crumb-current">MANIFEST</span>';
+    } else if (path === 'GUIDE.md') {
+      html += '<span class="crumb-current">GUIDE</span>';
+    } else if (path.startsWith('keyword:')) {
+      const keyword = path.substring(8);
+      html += '<span class="crumb-current">Keyword: ' + escapeHtml(keyword) + '</span>';
+    } else if (path.startsWith('category:')) {
+      const category = path.substring(9);
+      html += '<span class="crumb-current">Category: ' + escapeHtml(category) + '</span>';
+    } else if (path.startsWith('search:')) {
+      const query = path.substring(7);
+      html += '<span class="crumb-current">Search: ' + escapeHtml(query) + '</span>';
+    } else {
+      const parts = path.split('/');
+      if (parts.length >= 2) {
+        html += '<span class="crumb-link" data-path="MANIFEST.md">' + escapeHtml(parts[0]) + '</span>';
+        html += '<span class="crumb-sep">/</span>';
+        const fileName = parts[parts.length - 1].replace('.md', '');
+        html += '<span class="crumb-current">' + escapeHtml(fileName) + '</span>';
+      } else {
+        html += '<span class="crumb-current">' + escapeHtml(path) + '</span>';
+      }
+    }
+
+    breadcrumbEl.innerHTML = html;
+  }
+
+  // ── Render current document in read mode ──
+  async function renderCurrentDocReadView() {
+    if (!state.rawMarkdown) return;
+
+    try {
+      const sections = parseDocumentSections(state.rawMarkdown);
+      if (sections) {
+        // Lasso doc: render sectioned read view
+        renderSectionedReadView(sections);
+        attachContentLinks();
+        await renderMermaidBlocks();
+        wrapMermaidBlocks();
+        attachMermaidLinks();
+      } else {
+        // Non-Lasso doc: render as single blob
+        contentEl.innerHTML = renderMarkdown(state.rawMarkdown);
+        if (currentDocId() && getCurrentDocStatus() === 'draft') {
+          contentEl.insertBefore(createDraftBanner(), contentEl.firstChild);
+        }
+        attachContentLinks();
+        await renderMermaidBlocks();
+        wrapMermaidBlocks();
+        attachMermaidLinks();
+      }
+      contentEl.scrollTop = 0;
+    } catch (err) {
+      console.error('Error rendering document:', err);
+      contentEl.innerHTML = '<div class="error-msg">Error rendering document: ' + escapeHtml(err.message) + '</div>';
+    }
+  }
+
+  // ── Render sectioned read view for Lasso docs ──
+  function renderSectionedReadView(sections) {
+    if (!sections || !sections.title || !sections.metadata || !sections.body) {
+      throw new Error('Invalid sections object');
+    }
+
+    contentEl.innerHTML = '';
+
+    if (currentDocId() && getCurrentDocStatus() === 'draft') {
+      contentEl.appendChild(createDraftBanner());
+    }
+
+    // Title block (read-only)
+    var titleBlock = document.createElement('div');
+    titleBlock.className = 'content-title-block';
+    try {
+      titleBlock.innerHTML = renderMarkdown(sections.title);
+    } catch (err) {
+      titleBlock.innerHTML = '<h1>' + escapeHtml(sections.title.replace(/^# /, '')) + '</h1>';
+    }
+    contentEl.appendChild(titleBlock);
+
+    // Metadata block (read-only)
+    var metaBlock = document.createElement('div');
+    metaBlock.className = 'content-metadata-block';
+    // Process metadata line-by-line to preserve line breaks and avoid double indentation
+    var metaHtml = sections.metadata
+      .split('\n')
+      .map(function (line) {
+        var cleanLine = line.replace(/^> /, '').trim();
+        if (!cleanLine) return null; // Skip empty lines
+        
+        // Special handling for Keywords line - make keywords clickable
+        var kwMatch = cleanLine.match(/^(\*\*Keywords:\*\*)\s*(.+)$/);
+        if (kwMatch) {
+          var keywords = kwMatch[2].split(',').map(function(k) {
+            return k.trim();
+          }).filter(Boolean);
+          var keywordLinks = keywords.map(function(kw) {
+            return '<a href="#" class="keyword-link" data-keyword="' + escapeHtml(kw.toLowerCase()) + '">' + escapeHtml(kw) + '</a>';
+          }).join(', ');
+          return '<strong>Keywords:</strong> ' + keywordLinks;
+        }
+
+        // Special handling for Category line (context docs) - make categories clickable
+        var catMatch = cleanLine.match(/^(\*\*Category:\*\*)\s*(.+)$/);
+        if (catMatch) {
+          var categories = catMatch[2].split(/[|,]/).map(function(c) {
+            return c.trim();
+          }).filter(Boolean);
+          var categoryLinks = categories.map(function(cat) {
+            return '<a href="#" class="category-link" data-category="' + escapeHtml(cat.toLowerCase()) + '">' + escapeHtml(cat) + '</a>';
+          }).join(', ');
+          return '<strong>Category:</strong> ' + categoryLinks;
+        }
+        
+        // Render markdown for each line to handle formatting (bold, code, etc.)
+        try {
+          var rendered = renderMarkdown(cleanLine);
+          // Strip block-level elements and their whitespace
+          rendered = rendered.replace(/^<p>|<\/p>$/g, '')
+            .replace(/^<div[^>]*>|<\/div>$/g, '')
+            .trim();
+          return rendered;
+        } catch (err) {
+          // Fallback: just escape and format metadata
+          return escapeHtml(cleanLine)
+            .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+            .replace(/`(.+?)`/g, '<code>$1</code>');
+        }
+      })
+      .filter(function (line) { return line && line.trim(); }) // Remove null and empty lines
+      .join('<br>');
+    metaBlock.innerHTML = metaHtml;
+    contentEl.appendChild(metaBlock);
+
+    // Body sections (editable)
+    var bodySections = parseBodySections(sections.body);
+    if (!bodySections || bodySections.length === 0) {
+      // Fallback: render entire body as single section
+      var sectionWrapper = document.createElement('div');
+      sectionWrapper.className = 'content-section';
+      sectionWrapper.setAttribute('data-section-index', '0');
+      var sectionBody = document.createElement('div');
+      sectionBody.className = 'content-section-body';
+      try {
+        sectionBody.innerHTML = renderMarkdown(sections.body);
+      } catch (err) {
+        sectionBody.innerHTML = '<pre>' + escapeHtml(sections.body) + '</pre>';
+      }
+      sectionWrapper.appendChild(sectionBody);
+      contentEl.appendChild(sectionWrapper);
+      return;
+    }
+    bodySections.forEach(function (section, idx) {
+      var sectionWrapper = document.createElement('div');
+      sectionWrapper.className = 'content-section';
+      sectionWrapper.setAttribute('data-section-index', idx);
+
+      var sectionBody = document.createElement('div');
+      sectionBody.className = 'content-section-body';
+      
+      // Render markdown for this section (include heading if present)
+      var sectionMarkdown = section.heading ? section.heading + '\n\n' + section.content : section.content;
+      try {
+        sectionBody.innerHTML = renderMarkdown(sectionMarkdown);
+      } catch (err) {
+        // Fallback: escape HTML
+        sectionBody.innerHTML = '<pre>' + escapeHtml(sectionMarkdown) + '</pre>';
+      }
+      sectionWrapper.appendChild(sectionBody);
+
+      contentEl.appendChild(sectionWrapper);
+    });
+  }
+
+  // ── Show keyword view ──
+  function showKeywordView(keyword) {
+    state.currentKeyword = keyword;
+    state.currentCategory = null;
+    state.currentPath = 'keyword:' + keyword;
+    state.editMode = false;
+    state.rawMarkdown = null;
+    buildSidebar();
+    updateBreadcrumb('keyword:' + keyword);
+    updateEditButton();
+
+    // Find all docs that use this keyword
+    const matchingDocs = state.docs.filter(function(doc) {
+      if (!doc.keywords) return false;
+      const keywords = doc.keywords.split(',').map(function(k) {
+        return k.trim().toLowerCase();
+      });
+      return keywords.includes(keyword.toLowerCase());
+    });
+
+    contentEl.innerHTML = '';
+    
+    var titleBlock = document.createElement('div');
+    titleBlock.className = 'content-title-block';
+    titleBlock.innerHTML = '<h1>Keyword: ' + escapeHtml(keyword) + '</h1>';
+    contentEl.appendChild(titleBlock);
+
+    if (matchingDocs.length === 0) {
+      var emptyMsg = document.createElement('div');
+      emptyMsg.className = 'content-metadata-block';
+      emptyMsg.innerHTML = '<p>No documents found with this keyword.</p>';
+      contentEl.appendChild(emptyMsg);
+      return;
+    }
+
+    // Group by type
+    var groupedDocs = {};
+    matchingDocs.forEach(function(doc) {
+      if (!groupedDocs[doc.type]) {
+        groupedDocs[doc.type] = [];
+      }
+      groupedDocs[doc.type].push(doc);
+    });
+
+    // Render each type group
+    for (const [type, docs] of Object.entries(groupedDocs)) {
+      const meta = TYPE_META[type];
+      if (!meta) continue;
+
+      var section = document.createElement('div');
+      section.className = 'content-section';
+      
+      var heading = document.createElement('h2');
+      heading.textContent = meta.label + ' (' + docs.length + ')';
+      section.appendChild(heading);
+
+      var list = document.createElement('ul');
+      docs.sort(function(a, b) {
+        return (a.name || a.id || '').localeCompare(b.name || b.id || '', undefined, { sensitivity: 'base' });
+      }).forEach(function(doc) {
+        var item = document.createElement('li');
+        item.style.marginBottom = '8px';
+        
+        var link = document.createElement('a');
+        link.href = '#';
+        link.className = 'lasso-id-link';
+        link.setAttribute('data-type', type);
+        link.setAttribute('data-path', doc.path);
+        link.setAttribute('data-doc-id', doc.id);
+        link.textContent = doc.id;
+        link.style.marginRight = '8px';
+        
+        var nameLink = document.createElement('a');
+        nameLink.href = '#';
+        nameLink.style.color = 'var(--accent-link)';
+        nameLink.style.textDecoration = 'none';
+        nameLink.style.fontWeight = '600';
+        nameLink.textContent = doc.name;
+        nameLink.addEventListener('click', function(e) {
+          e.preventDefault();
+          navigateTo(doc.path);
+        });
+        
+        item.appendChild(link);
+        item.appendChild(nameLink);
+        
+        if (doc.summary) {
+          var summary = document.createElement('span');
+          summary.style.color = 'var(--text-muted)';
+          summary.style.marginLeft = '12px';
+          summary.textContent = ' — ' + doc.summary;
+          item.appendChild(summary);
+        }
+        
+        list.appendChild(item);
+      });
+      
+      section.appendChild(list);
+      contentEl.appendChild(section);
+    }
+
+    // Attach click handlers for lasso ID links
+    attachContentLinks();
+  }
+
+  // ── Show category view ──
+  function showCategoryView(category) {
+    state.currentCategory = category;
+    state.currentKeyword = null;
+    state.currentPath = 'category:' + category;
+    state.editMode = false;
+    state.rawMarkdown = null;
+    buildSidebar();
+    updateBreadcrumb('category:' + category);
+    updateEditButton();
+
+    // Find all docs that have this category (context docs only; category may be pipe- or comma-separated)
+    const matchingDocs = state.docs.filter(function (doc) {
+      if (!doc.category) return false;
+      const categories = doc.category.split(/[|,]/).map(function (c) {
+        return c.trim().toLowerCase();
+      }).filter(Boolean);
+      return categories.includes(category.toLowerCase());
+    });
+
+    contentEl.innerHTML = '';
+
+    var titleBlock = document.createElement('div');
+    titleBlock.className = 'content-title-block';
+    titleBlock.innerHTML = '<h1>Category: ' + escapeHtml(category) + '</h1>';
+    contentEl.appendChild(titleBlock);
+
+    if (matchingDocs.length === 0) {
+      var emptyMsg = document.createElement('div');
+      emptyMsg.className = 'content-metadata-block';
+      emptyMsg.innerHTML = '<p>No documents found with this category.</p>';
+      contentEl.appendChild(emptyMsg);
+      return;
+    }
+
+    // Group by type
+    var groupedDocs = {};
+    matchingDocs.forEach(function (doc) {
+      if (!groupedDocs[doc.type]) {
+        groupedDocs[doc.type] = [];
+      }
+      groupedDocs[doc.type].push(doc);
+    });
+
+    for (const [type, docs] of Object.entries(groupedDocs)) {
+      const meta = TYPE_META[type];
+      if (!meta) continue;
+
+      var section = document.createElement('div');
+      section.className = 'content-section';
+
+      var heading = document.createElement('h2');
+      heading.textContent = meta.label + ' (' + docs.length + ')';
+      section.appendChild(heading);
+
+      var list = document.createElement('ul');
+      docs.sort(function (a, b) {
+        return (a.name || a.id || '').localeCompare(b.name || b.id || '', undefined, { sensitivity: 'base' });
+      }).forEach(function (doc) {
+        var item = document.createElement('li');
+        item.style.marginBottom = '8px';
+
+        var link = document.createElement('a');
+        link.href = '#';
+        link.className = 'lasso-id-link';
+        link.setAttribute('data-type', type);
+        link.setAttribute('data-path', doc.path);
+        link.setAttribute('data-doc-id', doc.id);
+        link.textContent = doc.id;
+        link.style.marginRight = '8px';
+
+        var nameLink = document.createElement('a');
+        nameLink.href = '#';
+        nameLink.style.color = 'var(--accent-link)';
+        nameLink.style.textDecoration = 'none';
+        nameLink.style.fontWeight = '600';
+        nameLink.textContent = doc.name;
+        nameLink.addEventListener('click', function (e) {
+          e.preventDefault();
+          navigateTo(doc.path);
+        });
+
+        item.appendChild(link);
+        item.appendChild(nameLink);
+
+        if (doc.summary) {
+          var summary = document.createElement('span');
+          summary.style.color = 'var(--text-muted)';
+          summary.style.marginLeft = '12px';
+          summary.textContent = ' — ' + doc.summary;
+          item.appendChild(summary);
+        }
+
+        list.appendChild(item);
+      });
+
+      section.appendChild(list);
+      contentEl.appendChild(section);
+    }
+
+    attachContentLinks();
+  }
+
+  // ── Show search results view ──
+  const SEARCH_TYPE_PREFIX = { nugget: 'n', process: 'p', tool: 't', context: 'c', topic: 'n', indexed: 'n' };
+
+  async function showSearchResults(query) {
+    state.currentPath = 'search:' + query;
+    state.currentKeyword = null;
+    state.rawMarkdown = null;
+    state.editMode = false;
+    buildSidebar();
+    updateBreadcrumb('search:' + query);
+    updateEditButton();
+    contentEl.innerHTML = '<div class="loading-msg">Searching&hellip;</div>';
+
+    try {
+      const response = await fetch('/api/find?q=' + encodeURIComponent(query));
+      const data = await response.json();
+
+      if (!response.ok) {
+        contentEl.innerHTML = '<div class="error-msg">' + escapeHtml(data.error || 'Search failed') + '</div>';
+        return;
+      }
+
+      const results = data.results || [];
+
+      contentEl.innerHTML = '';
+
+      var titleBlock = document.createElement('div');
+      titleBlock.className = 'content-title-block';
+      titleBlock.innerHTML = '<h1>Search results for \'' + escapeHtml(query) + '\'</h1>';
+      contentEl.appendChild(titleBlock);
+
+      if (results.length === 0) {
+        var emptyMsg = document.createElement('div');
+        emptyMsg.className = 'content-metadata-block';
+        emptyMsg.innerHTML = '<p>No documents match "' + escapeHtml(query) + '".</p>';
+        contentEl.appendChild(emptyMsg);
+        return;
+      }
+
+      // Group by type
+      var grouped = {};
+      results.forEach(function (r) {
+        var t = r.type || 'nugget';
+        if (!grouped[t]) grouped[t] = [];
+        grouped[t].push(r);
+      });
+
+      for (const [type, items] of Object.entries(grouped)) {
+        var prefix = SEARCH_TYPE_PREFIX[type] || 'n';
+        var meta = TYPE_META[prefix];
+        var section = document.createElement('div');
+        section.className = 'content-section';
+        var heading = document.createElement('h2');
+        heading.textContent = (meta ? meta.label : type) + ' (' + items.length + ')';
+        section.appendChild(heading);
+
+        var list = document.createElement('ul');
+        items.forEach(function (r) {
+          var doc = state.docs.find(function (d) { return d.id === r.id; });
+          var pathForItem = doc ? doc.path : null;
+          var typePrefix = SEARCH_TYPE_PREFIX[r.type] || 'n';
+
+          var item = document.createElement('li');
+          item.style.marginBottom = '8px';
+
+          var idLink = document.createElement('a');
+          idLink.href = '#';
+          idLink.className = 'lasso-id-link';
+          idLink.setAttribute('data-type', typePrefix);
+          idLink.textContent = r.id;
+          idLink.style.marginRight = '8px';
+          if (pathForItem) {
+            idLink.setAttribute('data-path', pathForItem);
+          }
+          item.appendChild(idLink);
+
+          if (pathForItem) {
+            var nameLink = document.createElement('a');
+            nameLink.href = '#';
+            nameLink.style.color = 'var(--accent-link)';
+            nameLink.style.textDecoration = 'none';
+            nameLink.style.fontWeight = '600';
+            nameLink.textContent = r.name || r.id;
+            nameLink.addEventListener('click', (function (p) {
+              return function (e) {
+                e.preventDefault();
+                navigateTo(p);
+              };
+            })(pathForItem));
+            item.appendChild(nameLink);
+          } else {
+            var nameSpan = document.createElement('span');
+            nameSpan.style.fontWeight = '600';
+            nameSpan.textContent = r.name || r.id;
+            item.appendChild(nameSpan);
+          }
+
+          if (r.summary) {
+            var summary = document.createElement('span');
+            summary.style.color = 'var(--text-muted)';
+            summary.style.marginLeft = '12px';
+            summary.textContent = ' — ' + r.summary;
+            item.appendChild(summary);
+          }
+
+          list.appendChild(item);
+        });
+        section.appendChild(list);
+        contentEl.appendChild(section);
+      }
+
+      attachContentLinks();
+    } catch (err) {
+      contentEl.innerHTML = '<div class="error-msg">Search failed: ' + escapeHtml(err.message) + '</div>';
+    }
+  }
+
+  // ── Navigate to a document ──
+  async function navigateTo(path) {
+    if (!path) return;
+
+    // Handle keyword views
+    if (path.startsWith('keyword:')) {
+      const keyword = path.substring(8);
+      showKeywordView(keyword);
+      return;
+    }
+
+    // Handle category views
+    if (path.startsWith('category:')) {
+      const category = path.substring(9);
+      showCategoryView(category);
+      return;
+    }
+
+    // Handle search results view
+    if (path.startsWith('search:')) {
+      const query = path.substring(7);
+      showSearchResults(query);
+      return;
+    }
+
+    state.currentPath = path;
+    state.currentKeyword = null;
+    state.currentCategory = null;
+    state.editMode = false;
+    state.rawMarkdown = null;
+    buildSidebar();
+    updateBreadcrumb(path);
+    updateEditButton();
+    contentEl.innerHTML = '<div class="loading-msg">Loading&hellip;</div>';
+
+    try {
+      const response = await fetch(urlForPath(path));
+      if (!response.ok) {
+        var msg = response.status === 404
+          ? 'Document file is missing under .lasso/. It may be listed in MANIFEST but not yet created. Create the file (e.g. in .lasso/nuggets/) or run /lasso-update from your IDE.'
+          : 'Failed to load: ' + response.status + ' ' + response.statusText;
+        throw new Error(msg);
+      }
+      serverUnreachable = false;
+      const md = await response.text();
+      state.rawMarkdown = md;
+      await renderCurrentDocReadView();
+      updateEditButton();
+    } catch (err) {
+      if (isNetworkError(err)) {
+        serverUnreachable = true;
+        contentEl.innerHTML = SERVER_UNREACHABLE_HTML;
+        return;
+      }
+      var hint = err.message.indexOf('missing under .lasso') !== -1
+        ? ''
+        : '<br><br>Make sure you are serving this directory. Run <code>lasso browse</code> from your project root.';
+      contentEl.innerHTML = '<div class="error-msg">Could not load <strong>' + escapeHtml(path) + '</strong><br><br>' + escapeHtml(err.message) + hint + '</div>';
+    }
+  }
+
+  function currentDocId() {
+    if (!state.currentPath) return null;
+    var match = state.currentPath.match(/(?:nuggets|processes|tools|contexts)\/([nptc]-[a-z0-9]{6})\.md$/);
+    return match ? match[1] : null;
+  }
+
+  /** Parse Status from current document content. Draft docs may be missing from state.docs (MANIFEST tables). */
+  function getCurrentDocStatus() {
+    if (!state.rawMarkdown) return 'draft';
+    var match = state.rawMarkdown.match(/\*\*Status:\*\*\s*(\w[\w-]*)/);
+    return match ? match[1].trim() : 'draft';
+  }
+
+  /** Create the draft doc banner element (message: not used for dynamic context). */
+  function createDraftBanner() {
+    var el = document.createElement('div');
+    el.className = 'draft-doc-banner';
+    el.setAttribute('role', 'status');
+    el.innerHTML = '<strong>Draft.</strong> This document is not used for dynamic context and is excluded from MANIFEST tables until set to active.';
+    return el;
+  }
+
+  async function reloadManifest() {
+    try {
+      var response = await fetch(urlForPath('MANIFEST.md'));
+      if (!response.ok) return;
+      var md = await response.text();
+      state.manifestRaw = md;
+      state.docs = parseManifest(md);
+      await fetchDrafts();
+    } catch (_) {}
+  }
+
+  async function fetchPlans() {
+    try {
+      var response = await fetch(urlForPath('api/plans'));
+      if (!response.ok) return;
+      var data = await response.json();
+      state.plans = data.plans || [];
+      buildSidebar();
+    } catch (_) {}
+  }
+
+  async function fetchRevisions() {
+    try {
+      var response = await fetch(urlForPath('api/revisions'));
+      if (!response.ok) return;
+      var data = await response.json();
+      state.revisions = data.revisions || [];
+      buildSidebar();
+    } catch (_) {}
+  }
+
+  async function fetchDrafts() {
+    try {
+      var response = await fetch(urlForPath('api/drafts'));
+      if (!response.ok) return;
+      var data = await response.json();
+      state.drafts = data.drafts || [];
+      buildSidebar();
+    } catch (_) {}
+  }
+
+  function updateEditButton() {
+    const isGuideOrManifest = state.currentPath === 'GUIDE.md' || state.currentPath === 'MANIFEST.md';
+    if (canEdit && state.currentPath && state.currentPath.endsWith('.md') && !state.currentPath.startsWith('keyword:') && !state.currentPath.startsWith('category:') && !state.currentPath.startsWith('search:') && !isGuideOrManifest) {
+      editBtn.classList.add('visible');
+    } else {
+      editBtn.classList.remove('visible');
+    }
+    // Delete button: for Lasso doc files, plan files, or revision files (not MANIFEST/GUIDE)
+    if (canEdit && (currentDocId() || (state.currentPath && (state.currentPath.startsWith('plans/') || state.currentPath.startsWith('revisions/'))))) {
+      deleteBtn.classList.add('visible');
+    } else {
+      deleteBtn.classList.remove('visible');
+    }
+    // Draft toggle: view mode only, Lasso docs only
+    if (draftToggleBtn) {
+      if (canEdit && !state.editMode && currentDocId()) {
+        var status = getCurrentDocStatus();
+        draftToggleBtn.textContent = status === 'draft' ? 'Set to active' : 'Set to draft';
+        draftToggleBtn.title = status === 'draft' ? 'Include this document in dynamic context' : 'Exclude from dynamic context until set back to active';
+        draftToggleBtn.classList.add('visible');
+      } else {
+        draftToggleBtn.classList.remove('visible');
+      }
+    }
+    // New document button: only when viewing MANIFEST or GUIDE
+    if (newDocBtn) {
+      if (canEdit && isGuideOrManifest) {
+        newDocBtn.classList.add('visible');
+      } else {
+        newDocBtn.classList.remove('visible');
+      }
+    }
+  }
+
+  // ── Attach click handlers within rendered content ──
+  function attachContentLinks() {
+    // Lasso ID links
+    contentEl.querySelectorAll('.lasso-id-link[data-path]').forEach(link => {
+      link.addEventListener('click', function (e) {
+        e.preventDefault();
+        navigateTo(this.getAttribute('data-path'));
+      });
+    });
+
+    // Keyword links
+    contentEl.querySelectorAll('.keyword-link').forEach(link => {
+      link.addEventListener('click', function (e) {
+        e.preventDefault();
+        const keyword = this.getAttribute('data-keyword');
+        showKeywordView(keyword);
+      });
+    });
+
+    // Category links
+    contentEl.querySelectorAll('.category-link').forEach(link => {
+      link.addEventListener('click', function (e) {
+        e.preventDefault();
+        const category = this.getAttribute('data-category');
+        showCategoryView(category);
+      });
+    });
+
+    // Regular markdown links that point to local .md files
+    contentEl.querySelectorAll('a[href]').forEach(link => {
+      const href = link.getAttribute('href');
+      if (!href) return;
+
+      // Skip external links, anchors, keyword links, and category links (already handled)
+      if (href.startsWith('http://') || href.startsWith('https://') || href.startsWith('#') || link.classList.contains('keyword-link') || link.classList.contains('category-link')) return;
+
+      // Handle relative .md links
+      if (href.endsWith('.md') || href.includes('.md#')) {
+        link.addEventListener('click', function (e) {
+          e.preventDefault();
+          const mdPath = href.split('#')[0];
+          // Resolve relative to current document
+          let targetPath = mdPath;
+          if (state.currentPath && state.currentPath.includes('/')) {
+            const currentDir = state.currentPath.substring(0, state.currentPath.lastIndexOf('/') + 1);
+            targetPath = resolvePath(currentDir, mdPath);
+          }
+          navigateTo(targetPath);
+        });
+      }
+    });
+  }
+
+  // Attach click handlers to links inside Mermaid-rendered SVG so they load Lasso docs
+  function attachMermaidLinks() {
+    var xlinkNs = 'http://www.w3.org/1999/xlink';
+    contentEl.querySelectorAll('pre.mermaid a').forEach(function (link) {
+      var href = link.getAttribute('href') || link.getAttributeNS(xlinkNs, 'href');
+      var mdPath = href && !href.startsWith('http://') && !href.startsWith('https://') && !href.startsWith('#') ? href.split('#')[0] : null;
+      var isMdLink = mdPath && (mdPath.endsWith('.md') || mdPath.includes('.md'));
+
+      if (isMdLink) {
+        link.addEventListener('click', function (e) {
+          e.preventDefault();
+          var targetPath = mdPath;
+          if (state.currentPath && state.currentPath.includes('/')) {
+            var currentDir = state.currentPath.substring(0, state.currentPath.lastIndexOf('/') + 1);
+            targetPath = resolvePath(currentDir, mdPath);
+          }
+          navigateTo(targetPath);
+        });
+        return;
+      }
+
+      // Fallback: href is # or empty — treat link as doc link if its text contains a Lasso doc ID (e.g. n-j7v6, p-m4k7)
+      var text = (link.textContent || '').trim();
+      var idMatch = text.match(/\b(n|p|t|c)-[a-z0-9]+\b/i);
+      var doc = idMatch ? findDocById(idMatch[0]) : null;
+      if (doc) {
+        link.addEventListener('click', function (e) {
+          e.preventDefault();
+          navigateTo(doc.path);
+        });
+      }
+    });
+  }
+
+  // Simple relative path resolver
+  function resolvePath(base, relative) {
+    if (relative.startsWith('/') || relative.startsWith('./')) {
+      relative = relative.replace(/^\.\//, '');
+    }
+    if (!relative.includes('..')) {
+      return base + relative;
+    }
+    const baseParts = base.replace(/\/$/, '').split('/');
+    const relParts = relative.split('/');
+    for (const part of relParts) {
+      if (part === '..') {
+        baseParts.pop();
+      } else if (part !== '.') {
+        baseParts.push(part);
+      }
+    }
+    return baseParts.join('/');
+  }
+
+  // ── Mermaid lazy-loading ──
+  function loadScript(src) {
+    return new Promise(function (resolve, reject) {
+      var script = document.createElement('script');
+      script.src = src;
+      script.onload = resolve;
+      script.onerror = function () { reject(new Error('Failed to load ' + src)); };
+      document.head.appendChild(script);
+    });
+  }
+
+  async function renderMermaidBlocks() {
+    var blocks = contentEl.querySelectorAll('pre.mermaid');
+    if (blocks.length === 0) return;
+
+    try {
+      if (!window.mermaid) {
+        await loadScript('https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js');
+      }
+      window.mermaid.initialize({ startOnLoad: false, theme: 'default', securityLevel: 'loose' });
+      await window.mermaid.run({ nodes: blocks });
+    } catch (err) {
+      blocks.forEach(function (block) {
+        if (!block.querySelector('svg')) {
+          block.insertAdjacentHTML('beforebegin',
+            '<div class="mermaid-loading">Mermaid diagram could not be rendered.</div>');
+        }
+      });
+    }
+  }
+
+  // ── Edit Mode ──
+
+  function enterEditMode() {
+    if (!state.rawMarkdown || !canEdit) return;
+    if (state.currentPath === 'GUIDE.md' || state.currentPath === 'MANIFEST.md') return;
+    state.editMode = true;
+    editBtn.classList.remove('visible');
+    deleteBtn.classList.remove('visible');
+    if (draftToggleBtn) draftToggleBtn.classList.remove('visible');
+
+    const isPlan = state.currentPath && state.currentPath.startsWith('plans/');
+    const isRevision = state.currentPath && state.currentPath.startsWith('revisions/');
+    const sections = !isPlan && !isRevision ? parseDocumentSections(state.rawMarkdown) : null;
+    if (sections) {
+      renderStructuredEditView(sections);
+    } else {
+      // Fallback: full textarea for MANIFEST.md, GUIDE.md, etc.
+      contentEl.innerHTML = '';
+
+      var toolbar = document.createElement('div');
+      toolbar.className = 'edit-toolbar';
+      toolbar.innerHTML =
+        '<span class="edit-toolbar-label">Editing: ' + escapeHtml(state.currentPath) + '</span>' +
+        '<button class="btn-cancel" id="edit-cancel">Cancel</button>' +
+        '<button class="btn-save" id="edit-save">Save</button>';
+
+      var textarea = document.createElement('textarea');
+      textarea.className = 'edit-textarea';
+      textarea.value = state.rawMarkdown;
+      textarea.spellcheck = false;
+
+      contentEl.appendChild(toolbar);
+      contentEl.appendChild(textarea);
+      textarea.focus();
+
+      document.getElementById('edit-save').addEventListener('click', function () {
+        saveDocument(textarea.value);
+      });
+      document.getElementById('edit-cancel').addEventListener('click', function () {
+        exitEditMode();
+      });
+    }
+  }
+
+  function exitEditMode() {
+    state.editMode = false;
+    updateEditButton();
+    if (state.rawMarkdown !== null) {
+      renderCurrentDocReadView();
+    }
+  }
+
+  function renderStructuredEditView(sections) {
+    contentEl.innerHTML = '';
+
+    // Toolbar
+    var toolbar = document.createElement('div');
+    toolbar.className = 'edit-toolbar';
+    toolbar.innerHTML =
+      '<span class="edit-toolbar-label">Editing: ' + escapeHtml(state.currentPath) + '</span>' +
+      '<button class="btn-cancel" id="edit-cancel">Cancel</button>' +
+      '<button class="btn-save" id="edit-save">Save</button>';
+    contentEl.appendChild(toolbar);
+
+    var lockIcon = '<svg viewBox="0 0 16 16"><path d="M11 7V5a3 3 0 0 0-6 0v2H3v8h10V7h-2zm-4-2a1 1 0 0 1 2 0v2H7V5zm1 6.5a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"/></svg>';
+
+    // Editable: Title (with locked prefix)
+    var titlePanel = document.createElement('div');
+    titlePanel.className = 'edit-locked-section';
+    titlePanel.innerHTML = '<div class="edit-locked-header">Title \u2014 edit name below</div>';
+    
+    // Parse title to extract prefix (e.g., "Nugget:", "Process:") and name; docType for section examples
+    var fullTitle = sections.title.replace(/^# /, '');
+    var titleMatch = fullTitle.match(/^(Nugget|Process|Tool|Context):\s*(.*)$/);
+    var titlePrefix = titleMatch ? titleMatch[1] + ': ' : '';
+    var titleName = titleMatch ? titleMatch[2] : fullTitle;
+    var docType = titleMatch ? titleMatch[1].toLowerCase() : 'nugget';
+    
+    var titleWrapper = document.createElement('div');
+    titleWrapper.className = 'edit-title-wrapper';
+    
+    var titlePrefixEl = document.createElement('span');
+    titlePrefixEl.className = 'edit-title-prefix';
+    titlePrefixEl.textContent = titlePrefix;
+    
+    var titleInput = document.createElement('input');
+    titleInput.type = 'text';
+    titleInput.className = 'edit-title-input';
+    titleInput.value = titleName;
+    
+    titleWrapper.appendChild(titlePrefixEl);
+    titleWrapper.appendChild(titleInput);
+    titlePanel.appendChild(titleWrapper);
+    contentEl.appendChild(titlePanel);
+
+    // Editable: Category (context documents only)
+    var categoryValue = '';
+    var categoryInput = null;
+    if (docType === 'context') {
+      categoryValue = extractCategoryFromMetadata(sections.metadata);
+      // Treat template placeholder as empty so example shows above input for new docs
+      if (/^\s*\{[^}]*\}\s*$/.test(categoryValue)) categoryValue = '';
+      var categoryLabel = document.createElement('div');
+      categoryLabel.className = 'edit-section-label';
+      categoryLabel.textContent = 'Category';
+      categoryLabel.style.marginBottom = '8px';
+      contentEl.appendChild(categoryLabel);
+    
+      var categoryExample = document.createElement('div');
+      categoryExample.className = 'edit-section-example';
+      categoryExample.textContent = 'infrastructure, engineering, design, operations';
+      categoryExample.style.display = categoryValue.trim() ? 'none' : 'block';
+      contentEl.appendChild(categoryExample);
+    
+      categoryInput = document.createElement('input');
+      categoryInput.type = 'text';
+      categoryInput.className = 'edit-section-textarea';
+      categoryInput.style.minHeight = 'auto';
+      categoryInput.style.height = 'auto';
+      categoryInput.style.padding = '8px 12px';
+      categoryInput.style.marginBottom = '24px';
+      categoryInput.value = categoryValue;
+      contentEl.appendChild(categoryInput);
+      categoryInput.addEventListener('input', function () {
+        categoryExample.style.display = categoryInput.value.trim() ? 'none' : 'block';
+      });
+    }
+
+    // Editable: Keywords
+    var keywordsValue = extractKeywordsFromMetadata(sections.metadata);
+    var keywordsPanel = document.createElement('div');
+    keywordsPanel.className = 'edit-locked-section';
+    
+    var keywordsLabel = document.createElement('div');
+    keywordsLabel.className = 'edit-section-label';
+    keywordsLabel.textContent = 'Keywords';
+    keywordsLabel.style.marginBottom = '8px';
+    contentEl.appendChild(keywordsLabel);
+    
+    var keywordsExample = document.createElement('div');
+    keywordsExample.className = 'edit-section-example';
+    keywordsExample.textContent = 'keyword1, keyword2, keyword3';
+    keywordsExample.style.display = keywordsValue.trim() ? 'none' : 'block';
+    contentEl.appendChild(keywordsExample);
+    
+    var keywordsInput = document.createElement('input');
+    keywordsInput.type = 'text';
+    keywordsInput.className = 'edit-section-textarea';
+    keywordsInput.style.minHeight = 'auto';
+    keywordsInput.style.height = 'auto';
+    keywordsInput.style.padding = '8px 12px';
+    keywordsInput.style.marginBottom = '24px';
+    keywordsInput.value = keywordsValue;
+    contentEl.appendChild(keywordsInput);
+    keywordsInput.addEventListener('input', function () {
+      keywordsExample.style.display = keywordsInput.value.trim() ? 'none' : 'block';
+    });
+
+    // Locked: Other Metadata (ID, Version, Status)
+    var metaPanel = document.createElement('div');
+    metaPanel.className = 'edit-locked-section';
+    var metaLines = sections.metadata
+      .split('\n')
+      .filter(function (line) {
+        var cleanLine = line.replace(/^> /, '').trim();
+        return cleanLine && !cleanLine.match(/^\*\*Keywords:\*\*/) && !cleanLine.match(/^\*\*Category:\*\*/);
+      })
+      .map(function (line) {
+        return escapeHtml(line.replace(/^> /, ''))
+          .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+          .replace(/`(.+?)`/g, '<code>$1</code>');
+      });
+    var metaHtml = metaLines.length > 0 ? metaLines.join('<br>') : '<em>No other metadata</em>';
+    metaPanel.innerHTML =
+      '<div class="edit-locked-header">' + lockIcon + 'Document metadata \u2014 managed by Lasso (ID, Version, Status)</div>' +
+      '<div class="edit-locked-body">' + metaHtml + '</div>';
+    contentEl.appendChild(metaPanel);
+
+    // Cross-reference warning if body has Lasso IDs
+    if (LASSO_ID_RE.test(sections.body)) {
+      LASSO_ID_RE.lastIndex = 0;
+      var warning = document.createElement('div');
+      warning.className = 'edit-lasso-id-warning';
+      warning.innerHTML =
+        '<svg viewBox="0 0 16 16"><path d="M8 1L0 15h16L8 1zm0 3l5.5 10H2.5L8 4zm-1 3v3h2V7H7zm0 4v2h2v-2H7z"/></svg>' +
+        'This document contains cross-reference IDs (e.g. <code>n-xxxx</code>). ' +
+        'Do not remove them \u2014 they are used for document graph traversal.';
+      contentEl.appendChild(warning);
+    }
+    LASSO_ID_RE.lastIndex = 0;
+
+    // Split body into sections and render each with its own textarea
+    var bodySections = parseBodySections(sections.body);
+    var sectionTextareas = [];
+
+    bodySections.forEach(function (section, idx) {
+      var headingName = section.heading ? section.heading.replace(/^#{2,3}\s/, '').trim() : (bodySections.length === 1 ? 'Document body' : 'Preamble');
+      if (section.heading) {
+        var headingEl = document.createElement('div');
+        headingEl.className = 'edit-section-heading';
+        headingEl.textContent = headingName;
+        contentEl.appendChild(headingEl);
+      } else {
+        var label = document.createElement('div');
+        label.className = 'edit-section-label';
+        label.textContent = headingName;
+        contentEl.appendChild(label);
+      }
+
+      var sectionContent = section.content.replace(/^\n+/, '');
+      var isTable = sectionHasTable(sectionContent);
+      var isEmpty = sectionIsEmpty(sectionContent, isTable);
+      var exampleText = (SECTION_EXAMPLES[docType] && SECTION_EXAMPLES[docType][headingName]) ||
+        (SECTION_EXAMPLES._default && SECTION_EXAMPLES._default[headingName]);
+      if (headingName === 'Decisions' && exampleText) {
+        var dateStr = new Date().toISOString().slice(0, 10);
+        exampleText = exampleText.replace(/\|\s*DATE\s*\|/, '| ' + dateStr + ' |');
+      }
+      var exampleEl = null;
+      if (isEmpty && exampleText) {
+        exampleEl = document.createElement('div');
+        exampleEl.className = 'edit-section-example';
+        exampleEl.textContent = exampleText;
+        contentEl.appendChild(exampleEl);
+      }
+
+      var textarea = document.createElement('textarea');
+      textarea.className = 'edit-section-textarea';
+      textarea.value = sectionContent;
+      textarea.spellcheck = false;
+      contentEl.appendChild(textarea);
+      sectionTextareas.push(textarea);
+
+      if (exampleEl) {
+        textarea.addEventListener('input', function () {
+          var val = textarea.value.replace(/^\n+|\n+$/g, '');
+          var hasContent = isTable ? sectionHasTableDataRows(val) : (val.length > 0);
+          exampleEl.style.display = hasContent ? 'none' : 'block';
+        });
+      }
+
+      function grow() {
+        textarea.style.height = 'auto';
+        textarea.style.height = textarea.scrollHeight + 'px';
+      }
+      textarea.addEventListener('input', grow);
+      setTimeout(grow, 0);
+    });
+
+    if (sectionTextareas.length > 0) sectionTextareas[0].focus();
+
+    document.getElementById('edit-save').addEventListener('click', function () {
+      var bodyParts = bodySections.map(function (s, i) {
+        var text = sectionTextareas[i].value;
+        return s.heading ? s.heading + '\n\n' + text : text;
+      });
+      var newBody = bodyParts.join('\n\n');
+      // Reconstruct title with locked prefix + editable name
+      var newTitleName = titleInput.value.trim();
+      var newTitle = '# ' + titlePrefix + newTitleName;
+      
+      // Update metadata with new keywords
+      var newKeywords = keywordsInput.value.trim();
+      var metadataLines = sections.metadata.split('\n');
+      var updatedMetadata = metadataLines.map(function (line) {
+        var cleanLine = line.replace(/^> /, '').trim();
+        if (cleanLine.match(/^\*\*Keywords:\*\*/)) {
+          return '> **Keywords:** ' + newKeywords;
+        }
+        if (docType === 'context' && cleanLine.match(/^\*\*Category:\*\*/)) {
+          return '> **Category:** ' + (categoryInput ? categoryInput.value.trim() : '');
+        }
+        return line;
+      }).join('\n');
+
+      // If keywords line doesn't exist, add it after ID line
+      if (!updatedMetadata.includes('**Keywords:**')) {
+        var lines = updatedMetadata.split('\n');
+        var insertIndex = lines.findIndex(function (line) {
+          return line.includes('**ID:**');
+        });
+        if (insertIndex >= 0) {
+          lines.splice(insertIndex + 1, 0, '> **Keywords:** ' + newKeywords);
+        } else {
+          lines.unshift('> **Keywords:** ' + newKeywords);
+        }
+        updatedMetadata = lines.join('\n');
+      }
+
+      // If context doc and category line doesn't exist, add it after Status (template order: ID, Version, Status, Category, Keywords)
+      if (docType === 'context' && categoryInput && !updatedMetadata.includes('**Category:**')) {
+        var newCategory = categoryInput.value.trim();
+        var lines = updatedMetadata.split('\n');
+        var insertIndex = lines.findIndex(function (line) {
+          return line.includes('**Status:**');
+        });
+        if (insertIndex < 0) {
+          insertIndex = lines.findIndex(function (line) {
+            return line.includes('**ID:**');
+          });
+        }
+        if (insertIndex >= 0) {
+          lines.splice(insertIndex + 1, 0, '> **Category:** ' + newCategory);
+        } else {
+          lines.unshift('> **Category:** ' + newCategory);
+        }
+        updatedMetadata = lines.join('\n');
+      }
+      
+      var newContent = newTitle + '\n\n' + updatedMetadata + '\n\n' + newBody;
+      // Update in-memory doc name and keywords so sidebar reflects changes without a reload
+      var pathId = state.currentPath.replace(/^.*\/([^/]+)\.md$/, '$1');
+      var docEntry = state.docs.find(function (d) { return d.id === pathId; });
+      if (docEntry) {
+        docEntry.name = newTitleName;
+        docEntry.keywords = newKeywords;
+        buildSidebar();
+      }
+      saveDocument(newContent);
+    });
+    document.getElementById('edit-cancel').addEventListener('click', function () {
+      exitEditMode();
+    });
+  }
+
+  async function saveDocument(newContent, opts) {
+    var saveBtn = opts && opts.saveBtn ? opts.saveBtn : document.getElementById('edit-save');
+    if (saveBtn && !opts) { saveBtn.disabled = true; saveBtn.textContent = 'Saving\u2026'; }
+
+    try {
+      // Validate all Mermaid blocks in the document before sending to the server.
+      var mermaidBlocks = extractMermaidBlocks(newContent);
+      if (mermaidBlocks.length > 0 && window.mermaid && typeof window.mermaid.parse === 'function') {
+        for (var i = 0; i < mermaidBlocks.length; i++) {
+          try {
+            // eslint-disable-next-line no-await-in-loop
+            await window.mermaid.parse(mermaidBlocks[i].code);
+          } catch (err) {
+            var msg = err && err.message ? err.message : String(err);
+            showToast('Invalid Mermaid diagram: ' + msg);
+            if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Save'; }
+            return;
+          }
+        }
+      }
+
+      var response = await fetch(urlForPath(state.currentPath), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'text/markdown; charset=utf-8' },
+        body: newContent,
+      });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+
+      state.rawMarkdown = newContent;
+
+      if (state.currentPath === 'MANIFEST.md') {
+        state.manifestRaw = newContent;
+        state.docs = parseManifest(newContent);
+        buildSidebar();
+      }
+      if (state.currentPath && state.currentPath.startsWith('plans/')) {
+        await fetchPlans();
+      }
+      if (state.currentPath && state.currentPath.startsWith('revisions/')) {
+        await fetchRevisions();
+      }
+
+      // Refresh pending edits banner (save may have tracked a new edit)
+      refreshPendingEdits();
+      refreshStaleDocs();
+
+      // If exitEdit is false, re-render sectioned read view instead of exiting edit mode
+      if (opts && opts.exitEdit === false) {
+        await renderCurrentDocReadView();
+        showToast('Saved successfully');
+      } else {
+        exitEditMode();
+        showToast('Saved successfully');
+      }
+    } catch (err) {
+      showToast('Save failed: ' + err.message);
+      if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Save'; }
+    }
+  }
+
+  function showToast(message) {
+    var existing = document.querySelector('.save-toast');
+    if (existing) existing.remove();
+
+    var toast = document.createElement('div');
+    toast.className = 'save-toast';
+    toast.textContent = message;
+    document.body.appendChild(toast);
+    setTimeout(function () { toast.remove(); }, 2500);
+  }
+
+  // ── Mermaid Click-to-Edit ──
+
+  function wrapMermaidBlocks() {
+    if (!canEdit) return;
+    contentEl.querySelectorAll('pre.mermaid').forEach(function (block, index) {
+      if (block.parentElement.classList.contains('mermaid-wrapper')) return;
+
+      var wrapper = document.createElement('div');
+      wrapper.className = 'mermaid-wrapper';
+      block.parentNode.insertBefore(wrapper, block);
+      wrapper.appendChild(block);
+
+      var btn = document.createElement('button');
+      btn.className = 'mermaid-edit-overlay';
+      btn.textContent = 'Edit Diagram';
+      btn.setAttribute('data-mermaid-index', index);
+      wrapper.appendChild(btn);
+
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        openMermaidEditor(wrapper, index);
+      });
+    });
+  }
+
+  function extractMermaidBlocks(md) {
+    var blocks = [];
+    var re = /```mermaid\s*\n([\s\S]*?)```/g;
+    var match;
+    while ((match = re.exec(md)) !== null) {
+      blocks.push({ start: match.index, end: match.index + match[0].length, code: match[1] });
+    }
+    return blocks;
+  }
+
+  function openMermaidEditor(wrapper, index) {
+    if (wrapper.querySelector('.mermaid-editor')) return;
+
+    var blocks = extractMermaidBlocks(state.rawMarkdown);
+    if (index >= blocks.length) return;
+
+    var block = blocks[index];
+
+    var editor = document.createElement('div');
+    editor.className = 'mermaid-editor';
+
+    var toolbar = document.createElement('div');
+    toolbar.className = 'mermaid-editor-toolbar';
+    toolbar.innerHTML =
+      '<span>Mermaid Diagram Editor</span>' +
+      '<button class="btn-cancel mermaid-cancel-btn">Cancel</button>' +
+      '<button class="btn-save mermaid-preview-btn">Preview</button>' +
+      '<button class="btn-save mermaid-save-btn">Save</button>';
+
+    var textarea = document.createElement('textarea');
+    textarea.value = block.code;
+    textarea.spellcheck = false;
+
+    var errorDisplay = document.createElement('div');
+    errorDisplay.className = 'mermaid-editor-error';
+
+    var previewDisplay = document.createElement('div');
+    previewDisplay.className = 'mermaid-editor-preview';
+
+    editor.appendChild(toolbar);
+    editor.appendChild(textarea);
+    editor.appendChild(errorDisplay);
+    editor.appendChild(previewDisplay);
+    wrapper.insertAdjacentElement('afterend', editor);
+    textarea.focus();
+
+    function clearEditorFeedback() {
+      errorDisplay.style.display = 'none';
+      errorDisplay.textContent = '';
+      previewDisplay.style.display = 'none';
+      previewDisplay.innerHTML = '';
+    }
+
+    async function validateMermaid(code) {
+      try {
+        await window.mermaid.parse(code);
+        return null;
+      } catch (err) {
+        return err.message || String(err);
+      }
+    }
+
+    toolbar.querySelector('.mermaid-cancel-btn').addEventListener('click', function () {
+      editor.remove();
+    });
+
+    toolbar.querySelector('.mermaid-preview-btn').addEventListener('click', async function () {
+      var code = textarea.value;
+      clearEditorFeedback();
+      var error = await validateMermaid(code);
+      if (error) {
+        errorDisplay.textContent = error;
+        errorDisplay.style.display = 'block';
+        return;
+      }
+      var previewId = 'mermaid-preview-' + Date.now();
+      previewDisplay.innerHTML = '<pre class="mermaid" id="' + previewId + '">' + escapeHtml(code) + '</pre>';
+      previewDisplay.style.display = 'block';
+      try {
+        await window.mermaid.run({ nodes: [document.getElementById(previewId)] });
+      } catch (err) {
+        previewDisplay.style.display = 'none';
+        errorDisplay.textContent = err.message || String(err);
+        errorDisplay.style.display = 'block';
+      }
+    });
+
+    toolbar.querySelector('.mermaid-save-btn').addEventListener('click', async function () {
+      var newCode = textarea.value;
+      clearEditorFeedback();
+      var error = await validateMermaid(newCode);
+      if (error) {
+        errorDisplay.textContent = error;
+        errorDisplay.style.display = 'block';
+        return;
+      }
+      var newBlock = '```mermaid\n' + newCode + '```';
+      var newMd = state.rawMarkdown.substring(0, block.start) + newBlock + state.rawMarkdown.substring(block.end);
+      saveMermaidEdit(newMd, editor);
+    });
+  }
+
+  async function saveMermaidEdit(newContent, editorEl) {
+    var saveBtn = editorEl.querySelector('.mermaid-save-btn');
+    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving\u2026'; }
+
+    try {
+      var response = await fetch(urlForPath(state.currentPath), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'text/markdown; charset=utf-8' },
+        body: newContent,
+      });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+
+      state.rawMarkdown = newContent;
+
+      contentEl.innerHTML = renderMarkdown(newContent);
+      contentEl.scrollTop = 0;
+      attachContentLinks();
+      await renderMermaidBlocks();
+      wrapMermaidBlocks();
+      attachMermaidLinks();
+      refreshPendingEdits();
+      refreshStaleDocs();
+      showToast('Diagram saved');
+    } catch (err) {
+      showToast('Save failed: ' + err.message);
+      if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Save'; }
+    }
+  }
+
+  // ── Event Delegation ──
+
+  editBtn.addEventListener('click', function () {
+    if (!state.editMode) {
+      enterEditMode();
+    }
+  });
+
+  deleteBtn.addEventListener('click', async function () {
+    var isPlan = state.currentPath && state.currentPath.startsWith('plans/');
+    var isRevision = state.currentPath && state.currentPath.startsWith('revisions/');
+    var docId = currentDocId();
+    if (!docId && !isPlan && !isRevision) return;
+
+    if (isPlan) {
+      var planEntry = state.plans.find(function (p) { return p.path === state.currentPath; });
+      var planName = planEntry ? planEntry.name : (state.currentPath ? state.currentPath.replace(/^plans\//, '').replace(/\.md$/, '') : 'this plan');
+
+      var overlay = document.createElement('div');
+      overlay.className = 'delete-modal-overlay';
+      overlay.setAttribute('role', 'dialog');
+      overlay.setAttribute('aria-labelledby', 'delete-plan-title');
+      overlay.innerHTML =
+        '<div class="delete-modal">' +
+          '<div class="delete-modal-header" id="delete-plan-title">Delete Plan</div>' +
+          '<div class="delete-modal-body">' +
+            '<p>Are you sure you want to delete <span class="doc-name">' + escapeHtml(planName) + '</span>?</p>' +
+            '<p>The plan file will be removed. Source documents listed in the plan will remain in your pending edits list.</p>' +
+          '</div>' +
+          '<div class="delete-modal-actions">' +
+            '<button class="btn-cancel" id="delete-cancel">Cancel</button>' +
+            '<button class="btn-delete-confirm" id="delete-confirm">Delete</button>' +
+          '</div>' +
+        '</div>';
+
+      document.body.appendChild(overlay);
+
+      overlay.addEventListener('click', function (e) {
+        if (e.target === overlay) overlay.remove();
+      });
+
+      document.getElementById('delete-cancel').addEventListener('click', function () {
+        overlay.remove();
+      });
+
+      document.getElementById('delete-confirm').addEventListener('click', async function () {
+        var confirmBtn = this;
+        confirmBtn.disabled = true;
+        confirmBtn.textContent = 'Deleting\u2026';
+
+        try {
+          var resp = await fetch(urlForPath(state.currentPath), { method: 'DELETE' });
+          var data = await resp.json();
+          if (!resp.ok || !data.ok) throw new Error(data.error || 'Delete failed');
+
+          overlay.remove();
+
+          state.plans = state.plans.filter(function (p) { return p.path !== state.currentPath; });
+          await fetchPlans();
+          navigateTo('MANIFEST.md');
+
+          showToast('Deleted ' + escapeHtml(data.name || planName));
+        } catch (err) {
+          overlay.remove();
+          showToast('Delete failed: ' + err.message);
+        }
+      });
+      return;
+    }
+
+    if (isRevision) {
+      var revEntry = state.revisions.find(function (r) { return r.path === state.currentPath; });
+      var revName = revEntry ? revEntry.name : (state.currentPath ? state.currentPath.replace(/^revisions\//, '').replace(/\.md$/, '') : 'this revision');
+
+      var overlayRev = document.createElement('div');
+      overlayRev.className = 'delete-modal-overlay';
+      overlayRev.setAttribute('role', 'dialog');
+      overlayRev.setAttribute('aria-labelledby', 'delete-revision-title');
+      overlayRev.innerHTML =
+        '<div class="delete-modal">' +
+          '<div class="delete-modal-header" id="delete-revision-title">Delete Revision</div>' +
+          '<div class="delete-modal-body">' +
+            '<p>Are you sure you want to delete <span class="doc-name">' + escapeHtml(revName) + '</span>?</p>' +
+            '<p>The revision plan file will be removed. Stale documents listed in the plan will remain in your stale-docs list until you run sync or revise.</p>' +
+          '</div>' +
+          '<div class="delete-modal-actions">' +
+            '<button class="btn-cancel" id="delete-rev-cancel">Cancel</button>' +
+            '<button class="btn-delete-confirm" id="delete-rev-confirm">Delete</button>' +
+          '</div>' +
+        '</div>';
+
+      document.body.appendChild(overlayRev);
+
+      overlayRev.addEventListener('click', function (e) {
+        if (e.target === overlayRev) overlayRev.remove();
+      });
+
+      document.getElementById('delete-rev-cancel').addEventListener('click', function () {
+        overlayRev.remove();
+      });
+
+      document.getElementById('delete-rev-confirm').addEventListener('click', async function () {
+        var confirmBtnRev = this;
+        confirmBtnRev.disabled = true;
+        confirmBtnRev.textContent = 'Deleting\u2026';
+
+        try {
+          var respRev = await fetch(urlForPath(state.currentPath), { method: 'DELETE' });
+          var dataRev = await respRev.json();
+          if (!respRev.ok || !dataRev.ok) throw new Error(dataRev.error || 'Delete failed');
+
+          overlayRev.remove();
+
+          state.revisions = state.revisions.filter(function (r) { return r.path !== state.currentPath; });
+          await fetchRevisions();
+          navigateTo('MANIFEST.md');
+
+          showToast('Deleted ' + escapeHtml(dataRev.name || revName));
+        } catch (err) {
+          overlayRev.remove();
+          showToast('Delete failed: ' + err.message);
+        }
+      });
+      return;
+    }
+
+    var doc = findDocById(docId);
+    var docName = doc ? doc.name : docId;
+
+    // Fetch cascade preview
+    var cascadeData = { referencedBy: [] };
+    try {
+      var resp = await fetch(urlForPath('api/cascade-preview') + '?docId=' + encodeURIComponent(docId));
+      if (resp.ok) {
+        cascadeData = await resp.json();
+        if (cascadeData.name) docName = cascadeData.name;
+      }
+    } catch (_) {}
+
+    // Build modal HTML
+    var cascadeHtml = '';
+    if (cascadeData.referencedBy && cascadeData.referencedBy.length > 0) {
+      cascadeHtml = '<div class="delete-cascade-warning">' +
+        '<strong>Warning:</strong> ' + cascadeData.referencedBy.length +
+        ' document' + (cascadeData.referencedBy.length === 1 ? '' : 's') +
+        ' reference' + (cascadeData.referencedBy.length === 1 ? 's' : '') +
+        ' this document. References will be replaced with <code>[deleted: …]</code> in prose; in Mermaid diagrams a plain-text placeholder (e.g. <code>Deleted: DocName</code>) is used so the chart still renders. Those docs will be marked pending-review.' +
+        '<ul>' + cascadeData.referencedBy.map(function (r) {
+          return '<li><code>' + escapeHtml(r.id) + '</code> ' + escapeHtml(r.name || '') + '</li>';
+        }).join('') + '</ul></div>';
+    }
+
+    var overlay = document.createElement('div');
+    overlay.className = 'delete-modal-overlay';
+    overlay.innerHTML =
+      '<div class="delete-modal">' +
+        '<div class="delete-modal-header">Delete Document</div>' +
+        '<div class="delete-modal-body">' +
+          '<p>Are you sure you want to delete <span class="doc-name">' + escapeHtml(docName) + '</span> ' +
+          '<span class="doc-id">' + escapeHtml(docId) + '</span>?</p>' +
+          '<p>This will remove the file from disk, clean up all state files, and rebuild the MANIFEST.</p>' +
+          cascadeHtml +
+        '</div>' +
+        '<div class="delete-modal-actions">' +
+          '<button class="btn-cancel" id="delete-cancel">Cancel</button>' +
+          '<button class="btn-delete-confirm" id="delete-confirm">Delete</button>' +
+        '</div>' +
+      '</div>';
+
+    document.body.appendChild(overlay);
+
+    // Close on overlay click
+    overlay.addEventListener('click', function (e) {
+      if (e.target === overlay) overlay.remove();
+    });
+
+    document.getElementById('delete-cancel').addEventListener('click', function () {
+      overlay.remove();
+    });
+
+    document.getElementById('delete-confirm').addEventListener('click', async function () {
+      var confirmBtn = this;
+      confirmBtn.disabled = true;
+      confirmBtn.textContent = 'Deleting\u2026';
+
+      try {
+        var resp = await fetch(urlForPath(state.currentPath), { method: 'DELETE' });
+        var data = await resp.json();
+        if (!resp.ok || !data.ok) throw new Error(data.error || 'Delete failed');
+
+        overlay.remove();
+
+        // Remove doc from state
+        state.docs = state.docs.filter(function (d) { return d.id !== docId; });
+
+        // Reload MANIFEST and navigate to it
+        await reloadManifest();
+        navigateTo('MANIFEST.md');
+
+        // Toast
+        var msg = 'Deleted ' + escapeHtml(data.name || docId);
+        if (data.refsUpdated && data.refsUpdated.length > 0) {
+          msg += ' (' + data.refsUpdated.length + ' referencing doc' + (data.refsUpdated.length === 1 ? '' : 's') + ' updated)';
+        }
+        showToast(msg);
+        refreshPendingEdits();
+        refreshStaleDocs();
+      } catch (err) {
+        overlay.remove();
+        showToast('Delete failed: ' + err.message);
+      }
+    });
+  });
+
+  if (draftToggleBtn) {
+    draftToggleBtn.addEventListener('click', async function () {
+      var docId = currentDocId();
+      if (!docId) return;
+      var status = getCurrentDocStatus();
+      if (status === 'draft') {
+        // Switching to active: no confirmation
+      } else {
+        var ok = confirm('This document will not be used for dynamic context until it is set back to active. Continue?');
+        if (!ok) return;
+      }
+      try {
+        var resp = await fetch(urlForPath('api/toggle-draft'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ docId: docId }),
+        });
+        var data = await resp.json().catch(function () { return {}; });
+        if (!resp.ok || !data.ok) throw new Error(data.error || 'Toggle failed');
+        var response = await fetch(urlForPath(state.currentPath));
+        if (!response.ok) throw new Error('Re-fetch failed');
+        state.rawMarkdown = await response.text();
+        await reloadManifest();
+        await renderCurrentDocReadView();
+        updateEditButton();
+        showToast(data.newStatus === 'draft' ? 'Set to draft' : 'Set to active');
+      } catch (err) {
+        showToast('Toggle failed: ' + err.message);
+      }
+    });
+  }
+
+  if (newDocBtn) {
+    newDocBtn.addEventListener('click', function () {
+      var overlay = document.createElement('div');
+      overlay.className = 'delete-modal-overlay';
+      overlay.setAttribute('role', 'dialog');
+      overlay.setAttribute('aria-labelledby', 'create-modal-title');
+      overlay.innerHTML =
+        '<div class="delete-modal">' +
+          '<div class="delete-modal-header" id="create-modal-title">Create new document</div>' +
+          '<div class="delete-modal-body">' +
+            '<div class="create-modal-row">' +
+              '<label for="create-doc-title">Title</label>' +
+              '<input type="text" id="create-doc-title" placeholder="Document title" autocomplete="off" />' +
+            '</div>' +
+            '<div class="create-modal-row">' +
+              '<label for="create-doc-type">Document type</label>' +
+              '<select id="create-doc-type">' +
+                '<option value="nugget">Nugget</option>' +
+                '<option value="process">Process</option>' +
+                '<option value="tool">Tool</option>' +
+                '<option value="context">Context</option>' +
+              '</select>' +
+            '</div>' +
+            '<div class="create-modal-error" id="create-doc-error" style="display:none"></div>' +
+          '</div>' +
+          '<div class="delete-modal-actions">' +
+            '<button class="btn-cancel" id="create-cancel">Cancel</button>' +
+            '<button class="btn-save" id="create-submit">Create</button>' +
+          '</div>' +
+        '</div>';
+
+      document.body.appendChild(overlay);
+
+      var titleInput = document.getElementById('create-doc-title');
+      var typeSelect = document.getElementById('create-doc-type');
+      var errorEl = document.getElementById('create-doc-error');
+      var submitBtn = document.getElementById('create-submit');
+
+      titleInput.focus();
+
+      function closeCreateModal() {
+        overlay.remove();
+      }
+
+      overlay.addEventListener('click', function (e) {
+        if (e.target === overlay) closeCreateModal();
+      });
+
+      document.getElementById('create-cancel').addEventListener('click', closeCreateModal);
+
+      submitBtn.addEventListener('click', async function () {
+        var title = titleInput.value.trim();
+        errorEl.style.display = 'none';
+        errorEl.textContent = '';
+        if (!title) {
+          errorEl.textContent = 'Title is required.';
+          errorEl.style.display = 'block';
+          titleInput.focus();
+          return;
+        }
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Creating\u2026';
+
+        try {
+          var resp = await fetch(urlForPath('api/create-document'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ title: title, type: typeSelect.value }),
+          });
+          var data = await resp.json().catch(function () { return {}; });
+
+          if (!resp.ok || !data.ok) {
+            errorEl.textContent = data.error || 'Create failed';
+            errorEl.style.display = 'block';
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Create';
+            return;
+          }
+
+          closeCreateModal();
+          await reloadManifest();
+          await navigateTo(data.path);
+          enterEditMode();
+          showToast('Created ' + escapeHtml(title));
+        } catch (err) {
+          errorEl.textContent = err.message || 'Create failed';
+          errorEl.style.display = 'block';
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Create';
+        }
+      });
+    });
+  }
+
+  sidebarNav.addEventListener('click', function (e) {
+    const item = e.target.closest('.nav-item');
+    if (item && item.dataset.path) {
+      navigateTo(item.dataset.path);
+      closeMobileSidebar();
+    }
+  });
+
+  if (sidebarToggle) {
+    sidebarToggle.addEventListener('click', function () { toggleMobileSidebar(); });
+  }
+  if (sidebarOverlay) {
+    sidebarOverlay.addEventListener('click', function () { closeMobileSidebar(); });
+  }
+
+  breadcrumbEl.addEventListener('click', function (e) {
+    const link = e.target.closest('.crumb-link');
+    if (link && link.dataset.path) {
+      navigateTo(link.dataset.path);
+    }
+  });
+
+  document.getElementById('search-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var query = (document.getElementById('search-input').value || '').trim();
+    if (!query) return;
+    showSearchResults(query);
+  });
+
+  // ── Pending Edits Banner ──
+  var pendingBanner = document.getElementById('pending-edits-banner');
+  var pendingCount = document.getElementById('pending-edits-count');
+  var pendingMsg = document.getElementById('pending-edits-msg');
+
+  async function refreshPendingEdits() {
+    if (!canEdit) return;
+    try {
+      var response = await fetch('/api/pending-edits');
+      if (!response.ok) return;
+      var data = await response.json();
+      var pending = data.pending || [];
+      if (pending.length > 0) {
+        pendingCount.textContent = pending.length;
+        var noun = pending.length === 1 ? 'doc edited' : 'docs edited';
+        pendingMsg.innerHTML = pending.length + ' ' + noun + ' — run <code>/lasso-update</code> in your IDE to generate implementation plans';
+        pendingBanner.classList.add('visible');
+      } else {
+        pendingBanner.classList.remove('visible');
+      }
+    } catch (e) {
+      // Silently ignore — banner just won't show
+    }
+  }
+
+  // ── Stale Docs Banner ──
+  var staleBanner = document.getElementById('stale-docs-banner');
+  var staleCount = document.getElementById('stale-docs-count');
+  var staleMsg = document.getElementById('stale-docs-msg');
+
+  async function refreshStaleDocs() {
+    try {
+      var response = await fetch('/api/stale-docs');
+      if (!response.ok) return;
+      var data = await response.json();
+      var pending = data.pending || [];
+      if (pending.length > 0) {
+        staleCount.textContent = pending.length;
+        var noun = pending.length === 1 ? 'doc stale' : 'docs stale';
+        staleMsg.innerHTML = pending.length + ' ' + noun + ' — run <code>/lasso-update</code> in your IDE to analyze and plan revisions';
+        staleBanner.classList.add('visible');
+      } else {
+        staleBanner.classList.remove('visible');
+      }
+    } catch (e) {
+      // Silently ignore — banner just won't show
+    }
+  }
+
+  // ── Init ──
+  async function init() {
+    try {
+      const response = await fetch(urlForPath('MANIFEST.md'));
+      if (!response.ok) {
+        serverUnreachable = true;
+        contentEl.innerHTML = SERVER_UNREACHABLE_HTML;
+        return;
+      }
+      serverUnreachable = false;
+      const md = await response.text();
+      state.manifestRaw = md;
+      state.docs = parseManifest(md);
+      await fetchPlans();
+      await fetchRevisions();
+      await fetchDrafts();
+      navigateTo('MANIFEST.md');
+      refreshPendingEdits();
+      refreshStaleDocs();
+    } catch (err) {
+      serverUnreachable = true;
+      contentEl.innerHTML = isNetworkError(err) ? SERVER_UNREACHABLE_HTML
+        : '<div class="error-msg"><h2 style="margin-bottom:12px">Could not load MANIFEST.md</h2><p>' + escapeHtml(err.message) + '</p></div>';
+    }
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

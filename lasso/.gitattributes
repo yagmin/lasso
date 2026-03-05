@@ -1,0 +1,3 @@
+refs.json merge=lasso-refs
+doc-history.json merge=lasso-doc-history
+assertions.json merge=lasso-assertions

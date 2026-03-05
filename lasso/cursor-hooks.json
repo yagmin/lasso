@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [{
+      "command": "node .cursor/hooks/lasso/lasso-cursor-session.js",
+      "timeout": 30
+    }],
+    "beforeSubmitPrompt": [{
+      "command": "node .cursor/hooks/lasso/lasso-cursor-prompt.js",
+      "timeout": 10
+    }]
+  }
+}

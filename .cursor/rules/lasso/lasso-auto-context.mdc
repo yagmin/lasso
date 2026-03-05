@@ -1,0 +1,50 @@
+---
+description: Automatically check Lasso documentation when reading source files
+alwaysApply: true
+---
+
+When you read or edit a source file, check if Lasso has documentation covering that file.
+
+**No-sync mode:** If Lasso is in no sync mode (no code reference tracking), use `lasso find <query>` to search by keyword; `lasso find --file` is not available and there is no staleness tracking.
+
+## How to Check
+
+1. Run `lasso find --file <relative-path>` in the terminal to find docs covering the file.
+2. If results are found, note the document IDs, names, and summaries. Use this context to understand the code's purpose, constraints, and design decisions.
+3. If you need full document content, read the file at `.lasso/nuggets/{id}.md`, `.lasso/processes/{id}.md`, `.lasso/tools/{id}.md`, or `.lasso/contexts/{id}.md`.
+
+## Searching for Documentation
+
+Use `lasso find` to search documentation:
+- `lasso find <query>` — search docs by keyword (e.g. `lasso find authentication`)
+- `lasso find --file <path>` — find docs covering a source file (not available in no sync mode)
+- `lasso find --related <id>` — trace cross-references from a doc
+- `lasso find --doc <id> --sections` — list available sections in a doc
+- `lasso find --doc <id> --section "Business Rules"` — read a specific section (targeted, low-token)
+- `lasso find <query> --json` — machine-readable output
+
+Use `--section` for targeted reads when you only need a specific part of a document (e.g. dependencies, business rules, usage notes) rather than reading the full doc file.
+
+## Handling Stale Documentation
+
+When `lasso find` output shows `[STALE]` markers (full Lasso only; not in no sync mode):
+- **[STALE: code changed]** — Source code changed since doc was synced. Trust actual code for current behavior; use doc for architectural context only.
+- **[STALE: doc edited]** — Doc was edited but code may not reflect it yet. Doc likely describes intended changes. Verify code matches.
+- **[STALE: both diverged]** — Both changed independently. Read actual source files for ground truth.
+
+## When Editing Files
+
+When editing (not just reading) a tracked file, also check cross-references:
+1. Note the doc IDs from `lasso find --file` results
+2. Run `lasso find --related <id>` for each doc to check for constraints
+3. Review related context and tool docs before making changes that alter behavior
+
+## Rules
+
+- **Prefer intent-ranked docs.** If intent-ranked docs were injected at session start, prefer those docs for initial context lookup. Skip `lasso find --file` for files unrelated to the ranked docs unless you need broader context.
+- **Only check when relevant.** Skip this lookup if you are doing a quick edit unrelated to understanding the code (e.g., fixing a typo, adding a log line).
+- **Silent when no docs found.** If no docs cover the file, do not mention it.
+- **Do not modify Lasso docs.** This rule is read-only — never edit `.lasso/` files unless explicitly asked via a Lasso command.
+- **Cache results per session.** If you have already looked up docs for a file in this session, reuse the cached results rather than re-running.
+- **Summaries first.** Use `lasso find` output as your primary context. Only read full docs when you need detailed information beyond the summary.
+- **Full procedural guidance:** For when to search by topic, `--related`, and caching, see `.lasso/agents/lasso-find-usage.md`.

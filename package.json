@@ -1,0 +1,49 @@
+{
+  "name": "lasso-llm",
+  "version": "1.0.0",
+  "description": "A document management system to corral your LLM context for code generation",
+  "bin": {
+    "lasso": "bin/lasso.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "lasso",
+    "upgrades",
+    ".claude",
+    ".cursor"
+  ],
+  "keywords": [
+    "context-driven-development",
+    "context-management",
+    "context-engineering",
+    "context-harness",
+    "spec-driven-development",
+    "claude-code",
+    "claude",
+    "cursor",
+    "documentation-management",
+    "documentation-generation",
+    "code-aware-documentation",
+    "code-aware-context"
+  ],
+  "engines": {
+    "node": ">=16.7.0"
+  },
+  "dependencies": {},
+  "devDependencies": {},
+  "scripts": {
+    "test": "node -e \"if (parseInt(process.versions.node.split('.')[0], 10) < 18) { console.error('Tests require Node 18+ (built-in test runner). Current: ' + process.version); process.exit(1); }\" && node --test test/**/*.test.js",
+    "test:watch": "node -e \"if (parseInt(process.versions.node.split('.')[0], 10) < 18) { console.error('Tests require Node 18+ (built-in test runner). Current: ' + process.version); process.exit(1); }\" && node --test --watch test/**/*.test.js"
+  },
+  "author": "Jim Yagmin",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yagmin/lasso.git"
+  },
+  "homepage": "https://github.com/yagmin/lasso#readme",
+  "bugs": {
+    "url": "https://github.com/yagmin/lasso/issues"
+  }
+}

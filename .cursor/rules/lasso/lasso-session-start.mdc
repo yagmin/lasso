@@ -1,0 +1,36 @@
+---
+description: Check for pending Lasso plans and revisions at session start
+alwaysApply: true
+---
+
+At the start of this session, Lasso hooks should have automatically injected a compact orientation index (doc stats, keywords, search instructions) along with pending plans and revisions into the conversation context via the `sessionStart` hook.
+
+## If hook context is present
+
+The hook injects the compact index, plan/revision content, and lifecycle instructions directly. Follow those instructions — no additional lookup needed. Use `lasso find` for deeper searches beyond the keyword index.
+
+## If hook context is missing (fallback)
+
+If no Lasso context was injected at session start, manually check for documentation and pending plans:
+
+1. Run `lasso find` with a relevant query to orient yourself on available documentation
+2. Run: `ls .lasso/plans/*.md 2>/dev/null`
+3. For any files found, check if they contain `Status: pending` (not `Status: done`)
+4. List pending plan filenames and remind the developer:
+
+```
+Pending Lasso plans found:
+  .lasso/plans/plan-{name}-{date}.md
+
+To use a plan, @-mention the file at the start of your implementation request.
+Plans are automatically resolved when Lasso detects implementation is complete
+(code committed and source docs no longer stale). This happens during lasso update,
+at session start, or via background hooks.
+```
+
+Also check `.lasso/revisions/` for pending revision plans using the same approach. Revisions are automatically resolved when all listed stale documents have been revised.
+
+## Rules
+
+- **Silent when no plans pending.** Do not produce output unless there are pending plan or revision files.
+- **One-time check per session.** This runs at session start and does not repeat.

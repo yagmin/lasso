@@ -1,0 +1,6 @@
+# Ephemeral state and caches (update-queue, notify-cache, sync-analysis, pipeline artifacts, debug logs)
+.state/
+debug/
+
+# MANIFEST.md is derived — regenerated from doc files by lasso commands
+MANIFEST.md

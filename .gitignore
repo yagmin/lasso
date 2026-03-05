@@ -1,0 +1,22 @@
+# Environments
+.env*.local
+.env
+env/
+
+# Node
+/node_modules
+
+# Build artifacts (committed to npm, not git)
+hooks/dist/
+
+# Coverage artifacts
+coverage/
+
+# typescript
+*.tsbuildinfo
+
+# testing
+/coverage
+
+# misc
+.DS_Store

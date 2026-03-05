@@ -1,0 +1,30 @@
+# Recommended workflow — Lasso does not install this file.
+# Copy this file into your project's .github/workflows/ if you want CI gating on .lasso/ integrity.
+name: Lasso merge-check
+
+on:
+  pull_request:
+    branches: [master, main, staging, dev]
+  push:
+    branches: [master, main, staging, dev]
+
+jobs:
+  merge-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Run merge-check
+        id: merge-check
+        run: |
+          if [ ! -d .lasso ]; then
+            echo "No .lasso/ directory — skipping."
+            exit 0
+          fi
+          node bin/lasso.js merge-check --check-only || exit $?
