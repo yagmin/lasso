@@ -2,6 +2,7 @@
 .env*.local
 .env
 env/
+.npmrc
 
 # Node
 /node_modules
