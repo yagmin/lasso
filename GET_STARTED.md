@@ -13,7 +13,7 @@ Lasso has two installation modes:
 ## Install Lasso
 
 ```bash
-npx lasso-llm@latest
+npm install -g lasso-llm
 ```
 
 ## Initializing a Project

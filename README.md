@@ -10,7 +10,7 @@
 ## Quick Start
 
 ```bash
-npx lasso-llm@latest
+npm install -g lasso-llm
 ```
 
 **Requirements:** Node.js >= 16.7.0 to use Lasso; Node.js >= 18 to run tests (built-in test runner). "Full-sync" mode requires Git (read-only) to track code changes not synced against the docs.

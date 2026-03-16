@@ -2,10 +2,10 @@
 .env*.local
 .env
 env/
-.npmrc
 
 # Node
 /node_modules
+.npmrc
 
 # Build artifacts (committed to npm, not git)
 hooks/dist/

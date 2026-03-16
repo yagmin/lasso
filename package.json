@@ -1,6 +1,6 @@
 {
   "name": "lasso-llm",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A document management system to corral your LLM context for code generation",
   "bin": {
     "lasso": "bin/lasso.js"
